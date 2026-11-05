@@ -30,6 +30,8 @@ const securityHeaders = [
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()" },
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+  // Aucune ressource (PDF, images, scripts) ne peut être chargée par une autre origine (SEC-13).
+  { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
   // HSTS : ignoré par les navigateurs en HTTP (local), actif derrière HTTPS.
   ...(isDev ? [] : [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" }]),
 ];
