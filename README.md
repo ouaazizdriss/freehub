@@ -170,6 +170,19 @@ Variables d'environnement : voir `.env.example` (`AUTH_SECRET`, `AUTH_CODE_SECRE
 `MAIL_FROM`, `STORAGE_DIR`, `CRON_SECRET`, Entra ID). Tâches planifiées : relances (quotidien),
 `npm run retention -- --apply` (mensuel). Le dossier `STORAGE_DIR` doit être sauvegardé avec la base.
 
+Images Docker (`Dockerfile`) :
+
+```bash
+docker build --build-arg APP_URL=https://hub.example.com -t freelance-hub .          # application (standalone, ~220 Mo)
+docker build --target ops -t freelance-hub-ops .                                     # migrations et rétention
+docker run --rm -e DATABASE_URL=… freelance-hub-ops                                  # prisma migrate deploy
+docker run --rm -e DATABASE_URL=… freelance-hub-ops npm run retention                # purge (simulation)
+```
+
+L'image applicative ne contient que les fichiers tracés par `output: "standalone"` (`node server.js`) :
+ni npm, ni CLI Prisma, ni cartes de sources. Contrôles : `bash security/container-test.sh`.
+Hors Docker : `npm run build` puis `node .next/standalone/server.js` (après copie de `public/` et `.next/static/`).
+
 ## Reste à faire (hors code)
 
 - [ ] Logo définitif (`components/shell/brand-mark.tsx`).

@@ -109,7 +109,7 @@ container_scan() {
   trivy_run image --ignorefile .trivyignore --format json --output "$REPORTS/trivy-image.json" "$APP_IMAGE"
   trivy_run image --ignorefile .trivyignore --severity HIGH,CRITICAL --exit-code 1 "$APP_IMAGE"
   section "Tests de l'image ($APP_IMAGE)"
-  bash security/container-test.sh "$APP_IMAGE" npm sourcemaps
+  bash security/container-test.sh "$APP_IMAGE" npm sourcemaps standalone
 }
 
 dast_scan() {

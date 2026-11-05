@@ -51,6 +51,8 @@ function publicHost(): string[] {
 }
 
 const nextConfig: NextConfig = {
+  // Image de production minimale : seuls les fichiers tracés sont copiés (cf. Dockerfile, SEC-16).
+  output: "standalone",
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
