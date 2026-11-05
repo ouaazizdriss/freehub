@@ -1,30 +1,10 @@
 import type { NextConfig } from "next";
+import { NON_HTML_CSP } from "./src/lib/security/csp";
 
 const isDev = process.env.NODE_ENV !== "production";
 
-/**
- * Politique de sécurité du contenu.
- * - frame-ancestors 'none' : l'application ne peut pas être affichée dans un cadre (clickjacking) ;
- * - form-action : formulaires vers l'application et vers Microsoft (redirection de connexion SSO) ;
- * - script-src : 'unsafe-inline' requis par les scripts d'hydratation de Next en prérendu partiel
- *   (une CSP à nonce rendrait toutes les pages dynamiques) ; 'unsafe-eval' en développement seulement.
- */
-const csp = [
-  "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
-  "font-src 'self'",
-  `connect-src 'self'${isDev ? " ws: wss:" : ""}`,
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self' https://login.microsoftonline.com",
-  "frame-ancestors 'none'",
-  ...(isDev ? [] : ["upgrade-insecure-requests"]),
-].join("; ");
-
+// La CSP des pages (avec nonce) est posée par src/proxy.ts ; ici, celle des réponses non HTML.
 const securityHeaders = [
-  { key: "Content-Security-Policy", value: csp },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
@@ -53,11 +33,14 @@ function publicHost(): string[] {
 const nextConfig: NextConfig = {
   // Image de production minimale : seuls les fichiers tracés sont copiés (cf. Dockerfile, SEC-16).
   output: "standalone",
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Pas de Cache Components / prérendu partiel : incompatibles avec une CSP à nonce (les scripts du
+  // shell statique n'auraient pas le nonce). Toutes les pages sont dynamiques (SEC-04).
   poweredByHeader: false,
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      { source: "/api/:path*", headers: [{ key: "Content-Security-Policy", value: NON_HTML_CSP }] },
+    ];
   },
   experimental: {
     // Pièces justificatives (≤ 4 Mo) et signature (≤ 1 Mo) + surcoût multipart ;

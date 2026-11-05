@@ -270,3 +270,42 @@ test.describe("SEC-12 : RGPD — export d'accès complet, rétention des journau
     expect(out).toContain("Simulation");
   });
 });
+
+test.describe("SEC-04 : CSP à nonce, sans 'unsafe-inline' pour les scripts", () => {
+  function scriptSrc(csp: string | undefined) {
+    return (
+      (csp ?? "")
+        .split(";")
+        .map((d) => d.trim())
+        .find((d) => d.startsWith("script-src")) ?? ""
+    );
+  }
+
+  test("en-tête CSP : nonce unique par réponse, pas de 'unsafe-inline'", async ({ request }) => {
+    const nonces = new Set<string>();
+    for (const path of ["/login", "/verify", "/login"]) {
+      const res = await request.get(path, { maxRedirects: 0 });
+      const directive = scriptSrc(res.headers()["content-security-policy"]);
+      expect(directive, path).not.toContain("'unsafe-inline'");
+      const nonce = directive.match(/'nonce-([A-Za-z0-9+/=]+)'/)?.[1];
+      expect(nonce, `${path} : ${directive}`).toBeTruthy();
+      nonces.add(nonce!);
+    }
+    expect(nonces.size).toBe(3);
+  });
+
+  test("les pages s'affichent et s'hydratent sans violation de CSP", async ({ page }) => {
+    const violations: string[] = [];
+    page.on("console", (msg) => {
+      if (/Content Security Policy|Refused to (execute|load|apply)/i.test(msg.text())) violations.push(msg.text());
+    });
+    await page.goto("/verify");
+    await page.getByRole("textbox").first().fill("CRA-0000-0000-AAAAAAAAAA");
+    await login(page, "Camille Rey");
+    for (const path of ["/", "/cra", "/missions", "/absences"]) {
+      await page.goto(path);
+      await page.waitForLoadState("networkidle");
+    }
+    expect(violations).toEqual([]);
+  });
+});

@@ -15,8 +15,7 @@ export type CurrentUser = { id: string; name: string; email: string; role: Role 
  * désactivation prend effet immédiatement, sans attendre l'expiration du jeton.
  */
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
-  // Auth.js consomme crypto.getRandomValues() avant de lire les cookies : sans ce marqueur
-  // de requête, Cache Components tente de prérendre l'appel et lève une erreur.
+  // Marqueur de requête explicite : la session n'est jamais lue pendant un prérendu.
   await connection();
   const session = await auth();
   const id = session?.user?.id;

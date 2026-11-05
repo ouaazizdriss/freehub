@@ -13,8 +13,6 @@ const ERRORS: Record<string, string> = {
   CredentialsSignin: "Compte de démo introuvable ou désactivé.",
 };
 
-/** Lit la session puis redirige : rendu bloquant assumé. */
-export const instant = false;
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const user = await getCurrentUser();

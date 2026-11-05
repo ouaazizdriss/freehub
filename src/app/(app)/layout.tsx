@@ -5,8 +5,8 @@ import { SidebarContent } from "@/components/shell/sidebar";
 import { NavSkeleton } from "@/components/shell/skeletons";
 
 /**
- * Shell applicatif (Cache Components) : le cadre est statique et prérendu ;
- * tout ce qui dépend de la session est streamé derrière <Suspense>.
+ * Shell applicatif : le cadre s'affiche tout de suite ; tout ce qui dépend de la session est
+ * streamé derrière <Suspense>.
  * Chaque page refait son contrôle de rôle (requireRole) : un layout n'est pas
  * ré-exécuté à chaque navigation et ne protège pas les segments enfants.
  * Mobile (< md) : barre supérieure + tiroir de navigation ; desktop : sidebar fixe.

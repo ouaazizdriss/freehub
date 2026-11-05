@@ -17,7 +17,7 @@ export function MobileNav({ brand, children }: { brand: React.ReactNode; childre
       className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-surface px-4 py-2 md:hidden"
     >
       {brand}
-      {/* Lecture de l'URL sous Suspense : le cadre de la page reste prérendu (Cache Components). */}
+      {/* Lecture de l'URL sous Suspense : le reste du cadre s'affiche sans l'attendre. */}
       <Suspense fallback={null}>
         <CloseOnNavigate dialog={dialog} />
       </Suspense>
