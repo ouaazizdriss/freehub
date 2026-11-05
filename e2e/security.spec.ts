@@ -77,8 +77,14 @@ test.describe("IDOR : un utilisateur ne peut pas lire les objets d'un autre", ()
   });
 
   test("brouillon d'un freelance : invisible pour son manager", async ({ page }) => {
-    const draft = await timesheetOf("Camille Rey", "DRAFT");
-    await login(page, "Mehdi Tazi");
+    // Un brouillon quelconque (les autres suites en soumettent certains) et le manager de sa mission
+    const draft = await one<{ id: string; manager: string }>(
+      `SELECT t.id, m.name AS manager FROM "Timesheet" t
+         JOIN "PurchaseOrder" po ON po.id = t."purchaseOrderId" JOIN "Mission" mi ON mi.id = po."missionId"
+         JOIN "User" m ON m.id = mi."managerId"
+        WHERE t.status = 'DRAFT' LIMIT 1`,
+    );
+    await login(page, draft.manager);
     expect(await status(page.request, `/api/cra/${draft.id}/pdf`)).toBe(404);
   });
 
