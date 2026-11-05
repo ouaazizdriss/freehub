@@ -17,10 +17,25 @@ export async function rateLimit(key: string, limit: number, windowSeconds: numbe
   return (rows[0]?.count ?? 0) <= limit;
 }
 
-/** Adresse IP du client (premier saut de X-Forwarded-For, posé par le reverse proxy de confiance). */
+/**
+ * Adresse IP du client, lue dans X-Forwarded-For en ne faisant confiance qu'aux entrées ajoutées
+ * par nos propres proxys. Chaque proxy ajoute l'adresse qu'il voit en fin de liste : les premières
+ * entrées sont fournies par le client et falsifiables (SEC-01). TRUSTED_PROXY_HOPS = nombre de
+ * proxys de confiance devant l'application (1 par défaut : un reverse proxy). X-Real-IP est ignoré.
+ */
 export async function clientIp(): Promise<string> {
   const h = await headers();
-  return h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "inconnue";
+  const hops = trustedProxyHops();
+  const chain = (h.get("x-forwarded-for") ?? "")
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  return chain.length >= hops ? chain[chain.length - hops] : "inconnue";
+}
+
+function trustedProxyHops(): number {
+  const value = Number(process.env.TRUSTED_PROXY_HOPS ?? "1");
+  return Number.isInteger(value) && value >= 1 && value <= 10 ? value : 1;
 }
 
 /** Limites par action (nombre, fenêtre en secondes) */
