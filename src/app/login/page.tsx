@@ -29,10 +29,14 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       })
     : [];
 
+  // Actions de connexion : publiques par nature (entrée de l'authentification). L'e-mail de démo est
+  // validé par Zod dans Credentials.authorize (src/auth.ts).
+  // nosemgrep: server-action-missing-authz
   async function loginSso() {
     "use server";
     await signIn("microsoft-entra-id", { redirectTo: "/" });
   }
+  // nosemgrep: server-action-missing-authz, server-action-input-not-validated
   async function loginDemo(formData: FormData) {
     "use server";
     await signIn("dev", { email: formData.get("email"), redirectTo: "/" });
