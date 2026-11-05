@@ -230,3 +230,37 @@ test.describe("SEC-02 : rôle applicatif sans privilège ; échappatoire des tri
     });
   });
 });
+
+test.describe("SEC-12 : RGPD — export d'accès complet, rétention des journaux de sécurité", () => {
+  test("l'export inclut les décisions prises par d'autres sur ses CRA, et les détails des événements", async ({ page }) => {
+    const own = await timesheetOf("Camille Rey", "VALIDATED");
+    const manager = await one<{ id: string }>(`SELECT id FROM "User" WHERE name = 'Mehdi Tazi'`);
+    const camille = await one<{ id: string }>(`SELECT id FROM "User" WHERE name = 'Camille Rey'`);
+    await client.query(
+      `INSERT INTO "AuditLog" (id, "actorId", entity, "entityId", action, payload)
+       VALUES ('sec12-decision', $1, 'Timesheet', $2, 'REJECT', '{"reason":"motif-sec12"}'),
+              ('sec12-security', $3, 'Security', $3, 'LOGIN', '{"ip":"203.0.113.12"}')
+       ON CONFLICT (id) DO NOTHING`,
+      [manager.id, own.id, camille.id],
+    );
+    await login(page, "Camille Rey");
+    const body = await (await page.request.get("/api/rgpd/export")).text();
+    expect(body).toContain("motif-sec12");
+    expect(body).toContain("203.0.113.12");
+  });
+
+  test("la purge (simulation) retient les événements de sécurité de plus de 12 mois", async () => {
+    await client.query(
+      `INSERT INTO "AuditLog" (id, entity, "entityId", action, payload, "createdAt")
+       VALUES ('sec12-old-security', 'Security', 'anonyme', 'LOGIN_DENIED', '{"ip":"198.51.100.1"}', now() - interval '13 months')
+       ON CONFLICT (id) DO NOTHING`,
+    );
+    // Simulation uniquement (jamais --apply dans les tests)
+    const out = execFileSync("npx", ["tsx", "scripts/retention.ts"], {
+      env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL },
+      encoding: "utf8",
+    });
+    expect(out).toMatch(/Événements de sécurité de plus de 12 mois\D+[1-9]/);
+    expect(out).toContain("Simulation");
+  });
+});

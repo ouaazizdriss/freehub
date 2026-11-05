@@ -22,6 +22,11 @@ export const RETENTION = {
   timesheetYears: 10,
   /** Journal d'audit des transitions : conservé avec les CRA */
   auditYears: 10,
+  /**
+   * Événements de sécurité (connexions, refus, adresses IP) : 12 mois — durée recommandée par la CNIL
+   * pour les journaux de connexion (SEC-12). Durée à confirmer par le DPO (docs/RGPD.md).
+   */
+  securityLogMonths: 12,
   /** Traces de téléchargement et relances : 1 an */
   downloadLogMonths: 12,
   /** Absences : 3 ans après leur fin */
@@ -63,6 +68,7 @@ async function main() {
   const timesheetCutoff = fiscalCutoff(RETENTION.timesheetYears);
   const auditCutoff = fiscalCutoff(RETENTION.auditYears);
   const downloadCutoff = ago(0, RETENTION.downloadLogMonths);
+  const securityCutoff = ago(0, RETENTION.securityLogMonths);
   const documentCutoff = ago(RETENTION.documentYearsAfterExpiry);
   const accountCutoff = ago(RETENTION.inactiveAccountYears);
 
@@ -83,6 +89,9 @@ async function main() {
   report["Journal d'audit de plus de 10 ans"] = await db.auditLog.count({ where: { createdAt: { lt: auditCutoff } } });
   report["Traces de téléchargement de plus d'un an"] = await db.auditLog.count({
     where: { createdAt: { lt: downloadCutoff }, action: { in: ["PDF_DOWNLOAD", "XLSX_DOWNLOAD", "MONTHLY_XLSX"] } },
+  });
+  report["Événements de sécurité de plus de 12 mois"] = await db.auditLog.count({
+    where: { entity: "Security", createdAt: { lt: securityCutoff } },
   });
   report["Relances de plus d'un an"] = await db.reminderLog.count({ where: { sentAt: { lt: downloadCutoff } } });
   report["Absences terminées depuis plus de 3 ans"] = await db.absence.count({
@@ -111,6 +120,7 @@ async function main() {
         OR: [
           { createdAt: { lt: auditCutoff } },
           { createdAt: { lt: downloadCutoff }, action: { in: ["PDF_DOWNLOAD", "XLSX_DOWNLOAD", "MONTHLY_XLSX"] } },
+          { createdAt: { lt: securityCutoff }, entity: "Security" },
         ],
       },
     });

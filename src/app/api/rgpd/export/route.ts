@@ -7,6 +7,8 @@ import { limited, tooManyRequests } from "@/lib/rate-limit";
  * Export des données personnelles d'un freelance (droit d'accès / portabilité, RGPD art. 15 et 20).
  * Le freelance exporte ses propres données ; l'admin peut exporter celles de n'importe quel freelance
  * (?freelance=<id>). Les fichiers (pièces, signature) ne sont pas inclus : téléchargeables séparément.
+ * Le journal inclut ses propres actions (avec leurs détails) et les actions de tiers sur ses objets
+ * (décisions sur ses CRA, etc.), sans l'identité de ces tiers (SEC-12).
  */
 export async function GET(request: Request) {
   const user = await authorize(["FREELANCE", "ADMIN"], request);
@@ -19,6 +21,7 @@ export async function GET(request: Request) {
     where,
     select: {
       id: true,
+      userId: true,
       jobTitle: true,
       company: true,
       siret: true,
@@ -75,16 +78,34 @@ export async function GET(request: Request) {
   });
   if (!data) return new Response("Freelance introuvable", { status: 404 });
 
-  const [auditTrail, reminders, signatureFile] = await Promise.all([
+  // Objets dont la personne est le sujet : décisions et actions de tiers sur ses CRA, absences, pièces.
+  const [ownTimesheets, ownAbsences, ownDocuments] = await Promise.all([
+    db.timesheet.findMany({ where: { freelancerId: data.id }, select: { id: true } }),
+    db.absence.findMany({ where: { freelancerId: data.id }, select: { id: true } }),
+    db.freelancerDocument.findMany({ where: { freelancerId: data.id }, select: { id: true } }),
+  ]);
+  const subjectIds = [data.id, ...[...ownTimesheets, ...ownAbsences, ...ownDocuments].map((x) => x.id)];
+  const subjectUserId = data.userId;
+
+  const [auditEntries, reminders, signatureFile] = await Promise.all([
     db.auditLog.findMany({
-      where: { actor: { freelancer: { id: data.id } } },
+      where: {
+        OR: [
+          // Ses propres actions et événements de sécurité (avec leurs détails, dont l'adresse IP)
+          { actorId: subjectUserId },
+          // Actions de tiers sur ses objets (hors événements de sécurité, qui concernent leur auteur)
+          { entityId: { in: subjectIds }, entity: { not: "Security" } },
+        ],
+      },
       orderBy: { createdAt: "asc" },
-      select: { createdAt: true, entity: true, action: true },
+      select: { createdAt: true, entity: true, entityId: true, action: true, payload: true, actorId: true },
     }),
     db.reminderLog.findMany({ where: { freelancerId: data.id }, select: { month: true, kind: true, sentAt: true } }),
     data.signature ? getFile(data.signature.fileKey) : Promise.resolve(null),
   ]);
-  const { signature, ...rest } = data;
+  const { signature, userId, ...rest } = data;
+  // L'identité des tiers n'est pas exportée : seulement le fait que l'action vient d'un tiers.
+  const auditTrail = auditEntries.map(({ actorId, ...entry }) => ({ ...entry, byYou: actorId === userId }));
 
   await db.auditLog.create({ data: { actorId: user.id, entity: "Freelancer", entityId: data.id, action: "RGPD_EXPORT" } });
   const body = JSON.stringify(
