@@ -74,9 +74,12 @@ secrets_history() {
 deps_scan() {
   section "OSV-Scanner (package-lock.json)"
   local args=(scan source --config=osv-scanner.toml --lockfile=package-lock.json)
-  # Rapport JSON complet, puis sortie lisible (code de sortie = vulnérabilités trouvées).
+  # Rapport JSON complet et sortie lisible ; échec si une vulnérabilité atteint CVSS 7 (même seuil que la CI).
   dock "$OSV_IMAGE" "${args[@]}" --format=json > "$REPORTS/osv.json" || true
-  dock "$OSV_IMAGE" "${args[@]}" --format=table
+  dock "$OSV_IMAGE" "${args[@]}" --format=table || true
+  local high
+  high=$(jq '[.results[]?.packages[]?.groups[]? | select((.max_severity // "0" | tonumber) >= 7)] | length' "$REPORTS/osv.json")
+  if [[ "$high" -gt 0 ]]; then echo "OSV : $high vulnérabilité(s) de CVSS ≥ 7" >&2; return 1; fi
 }
 
 supply_chain() {
