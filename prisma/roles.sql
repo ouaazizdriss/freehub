@@ -30,6 +30,8 @@ DECLARE
   owner name;
 BEGIN
   EXECUTE format('GRANT CONNECT ON DATABASE %I TO fh_rw', current_database());
+  -- Pas d'objets temporaires : ils pourraient masquer des objets du schéma (défense en profondeur).
+  EXECUTE format('REVOKE TEMPORARY ON DATABASE %I FROM PUBLIC', current_database());
   GRANT USAGE ON SCHEMA public TO fh_rw;
   REVOKE CREATE ON SCHEMA public FROM fh_rw, fh_app, fh_retention;
   GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO fh_rw;

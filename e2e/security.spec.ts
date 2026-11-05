@@ -224,6 +224,38 @@ test.describe("SEC-02 : rôle applicatif sans privilège ; échappatoire des tri
     });
   });
 
+  test('fh_app : masquer pg_roles ou "Timesheet" par une vue temporaire ne lève pas les verrous', async () => {
+    const validated = await timesheetOf("Sofia Amrani", "VALIDATED");
+    await as("fh_app", async (c) => {
+      // Vue temporaire pg_roles qui prétend que l'utilisateur est superutilisateur
+      await c.query("BEGIN");
+      await c.query(`SELECT set_config('app.retention_purge', 'on', true)`).catch(() => {});
+      const shadowed = await c
+        .query(`CREATE TEMP VIEW pg_roles AS SELECT current_user::name AS rolname, true AS rolsuper`)
+        .then(() => true)
+        .catch(() => false); // TEMP révoqué : la tentative échoue d'emblée, c'est le résultat attendu
+      if (shadowed) {
+        await expect(c.query(`DELETE FROM "TimesheetDay" WHERE "timesheetId" = $1`, [validated.id])).rejects.toThrow(
+          /verrouillés/,
+        );
+      }
+      await c.query("ROLLBACK");
+
+      // Vue temporaire "Timesheet" qui fait passer le CRA parent pour un brouillon
+      await c.query("BEGIN");
+      const shadowedTs = await c
+        .query(`CREATE TEMP VIEW "Timesheet" AS SELECT id, 'DRAFT'::"TimesheetStatus" AS status FROM public."Timesheet"`)
+        .then(() => true)
+        .catch(() => false);
+      if (shadowedTs) {
+        await expect(
+          c.query(`UPDATE public."TimesheetDay" SET "overtimeHours" = 9 WHERE "timesheetId" = $1`, [validated.id]),
+        ).rejects.toThrow(/verrouillés/);
+      }
+      await c.query("ROLLBACK");
+    });
+  });
+
   test("fh_retention : la purge reste possible (dans une transaction annulée)", async () => {
     const validated = await timesheetOf("Sofia Amrani", "VALIDATED");
     await as("fh_retention", async (c) => {
