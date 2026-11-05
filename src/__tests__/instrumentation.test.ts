@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Client PostgreSQL simulé : rôle courant renvoyé par la requête de contrôle de verifyDatabaseRole.
-let dbRole: { rolsuper: boolean; owned: number } | Error = { rolsuper: false, owned: 0 };
+type Role = { rolsuper: boolean; owned: number; super_member?: boolean; owner_member?: boolean; retention_member?: boolean };
+let dbRole: Role | Error = { rolsuper: false, owned: 0 };
 vi.mock("pg", () => ({
   default: {
     Client: class {
@@ -93,6 +94,15 @@ describe("SEC-02 : rôle de connexion sans privilège en production", () => {
 
   it("propriétaire des tables : démarrage refusé", async () => {
     dbRole = { rolsuper: false, owned: 12 };
+    await expect(register()).rejects.toThrow(/superutilisateur ou propriétaire/);
+  });
+
+  it.each([
+    ["membre d'un rôle superutilisateur", { super_member: true }],
+    ["membre du propriétaire des tables (SET ROLE possible)", { owner_member: true }],
+    ["membre de fh_retention (échappatoire des verrous)", { retention_member: true }],
+  ])("privilège hérité refusé : %s", async (_label, flags) => {
+    dbRole = { rolsuper: false, owned: 0, ...flags };
     await expect(register()).rejects.toThrow(/superutilisateur ou propriétaire/);
   });
 

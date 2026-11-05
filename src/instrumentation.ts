@@ -28,13 +28,21 @@ export function register(): void | Promise<void> {
 export async function verifyDatabaseRole(connectionString: string): Promise<void> {
   const { Client } = (await import("pg")).default;
   const client = new Client({ connectionString });
-  let row: { rolsuper: boolean; owned: number } | undefined;
+  type RoleCheck = { rolsuper: boolean; owned: number; super_member: boolean; owner_member: boolean; retention_member: boolean };
+  let row: RoleCheck | undefined;
   try {
     await client.connect();
-    const res = await client.query<{ rolsuper: boolean; owned: number }>(
+    // Privilèges directs ET hérités : un membre du propriétaire peut SET ROLE puis désactiver un trigger ;
+    // un membre de fh_retention profite de l'échappatoire des verrous.
+    const res = await client.query<RoleCheck>(
       `SELECT r.rolsuper,
-              (SELECT count(*)::int FROM pg_tables WHERE schemaname = current_schema() AND tableowner = current_user) AS owned
-         FROM pg_roles r WHERE r.rolname = current_user`,
+              (SELECT count(*)::int FROM pg_catalog.pg_tables WHERE schemaname = current_schema() AND tableowner = current_user) AS owned,
+              EXISTS (SELECT 1 FROM pg_catalog.pg_roles s WHERE s.rolsuper AND pg_catalog.pg_has_role(current_user, s.oid, 'MEMBER')) AS super_member,
+              coalesce((SELECT pg_catalog.pg_has_role(current_user, t.tableowner, 'MEMBER') FROM pg_catalog.pg_tables t
+                         WHERE t.schemaname = current_schema() AND t.tablename = 'Timesheet'), false) AS owner_member,
+              (EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'fh_retention')
+                 AND pg_catalog.pg_has_role(current_user, 'fh_retention', 'MEMBER')) AS retention_member
+         FROM pg_catalog.pg_roles r WHERE r.rolname = current_user`,
     );
     row = res.rows[0];
   } catch {
@@ -43,7 +51,7 @@ export async function verifyDatabaseRole(connectionString: string): Promise<void
   } finally {
     await client.end().catch(() => {});
   }
-  if (row?.rolsuper || (row?.owned ?? 0) > 0) {
+  if (row?.rolsuper || (row?.owned ?? 0) > 0 || row?.super_member || row?.owner_member || row?.retention_member) {
     throw new Error(
       "Configuration de production invalide :\n- le rôle de DATABASE_URL est superutilisateur ou propriétaire des tables : " +
         "utiliser le rôle fh_app (prisma/roles.sql)",
