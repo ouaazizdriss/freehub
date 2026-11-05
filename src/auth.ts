@@ -103,8 +103,8 @@ if (devLoginEnabled) {
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   providers,
-  // Expiration après 2 h d'inactivité (jeton renouvelé toutes les 15 min d'activité) ;
-  // révocation immédiate par sessionVersion (déconnexion, désactivation).
+  // Expiration après 2 h d'inactivité (jeton renouvelé toutes les 15 min d'activité), et au plus tard
+  // SESSION_MAX_HOURS après le login (DAL) ; révocation immédiate par sessionVersion.
   session: { strategy: "jwt", maxAge: 2 * 60 * 60, updateAge: 15 * 60 },
   events: {
     async signOut(message) {
@@ -149,6 +149,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           const { sessionVersion } = await db.user.findUniqueOrThrow({ where: { id: uid }, select: { sessionVersion: true } });
           token.uid = uid;
           token.sv = sessionVersion;
+          // Heure d'authentification, fixée au login et jamais renouvelée : durée de session absolue (DAL).
+          token.at = Math.floor(Date.now() / 1000);
           await securityEvent("LOGIN", { actorId: uid, provider: account.provider });
         } else {
           delete token.uid;
@@ -160,6 +162,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (typeof token.uid === "string") session.user.id = token.uid;
       // Version de session vérifiée par le DAL à chaque requête
       (session as typeof session & { sv?: number }).sv = typeof token.sv === "number" ? token.sv : -1;
+      (session as typeof session & { at?: number }).at = typeof token.at === "number" ? token.at : undefined;
       return session;
     },
   },

@@ -28,8 +28,23 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   if (!user?.active) return null;
   // Session révoquée (déconnexion ailleurs, désactivation, changement de droits)
   if ((session as typeof session & { sv?: number }).sv !== user.sessionVersion) return null;
+  // Durée absolue : une session active ne se prolonge pas indéfiniment. Réauthentification Entra au
+  // moins une fois par jour, ce qui applique aussi une désactivation faite dans l'annuaire (SEC-03).
+  if (!withinMaxAge((session as typeof session & { at?: number }).at)) return null;
   return { id: user.id, name: user.name, email: user.email, role: user.role };
 });
+
+/** Durée de vie absolue d'une session, en heures (10 par défaut, une journée de travail). */
+function maxSessionSeconds(): number {
+  const hours = Number(process.env.SESSION_MAX_HOURS ?? "10");
+  return (Number.isFinite(hours) && hours > 0 && hours <= 24 ? hours : 10) * 3600;
+}
+
+function withinMaxAge(authTime: unknown): boolean {
+  if (typeof authTime !== "number") return false;
+  const age = Date.now() / 1000 - authTime;
+  return age >= -60 && age <= maxSessionSeconds();
+}
 
 export async function requireUser(): Promise<CurrentUser> {
   const user = await getCurrentUser();
