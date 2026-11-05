@@ -12,7 +12,9 @@ const PUBLIC_PAGES = /^\/(login|forbidden|verify)(\/|$)/;
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  if (!PUBLIC_PAGES.test(pathname) && !hasSessionCookie(request.cookies.getAll().map((c) => c.name))) {
+  // Fichiers publics (et leurs 404) : pas de redirection, mais la CSP s'applique aussi.
+  const isFile = /\.[a-z0-9]+$/i.test(pathname);
+  if (!isFile && !PUBLIC_PAGES.test(pathname) && !hasSessionCookie(request.cookies.getAll().map((c) => c.name))) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
   const csp = pageCsp(newNonce());
@@ -24,6 +26,6 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Pages uniquement : ni API (auth, cron, téléchargements), ni assets Next, ni fichiers statiques
-  matcher: ["/((?!api/|_next/static|_next/image|favicon.ico|.*\\.[a-z0-9]+$).*)"],
+  // Tout sauf l'API (auth, cron, téléchargements : CSP de next.config) et les assets de Next
+  matcher: ["/((?!api/|_next/static|_next/image|favicon.ico).*)"],
 };

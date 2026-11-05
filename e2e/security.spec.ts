@@ -309,3 +309,11 @@ test.describe("SEC-04 : CSP à nonce, sans 'unsafe-inline' pour les scripts", ()
     expect(violations).toEqual([]);
   });
 });
+
+test("SEC-04 : les 404 de chemins de fichiers (robots.txt…) portent aussi la CSP", async ({ request }) => {
+  for (const path of ["/robots.txt", "/sitemap.xml", "/inexistant.json"]) {
+    const res = await request.get(path, { maxRedirects: 0 });
+    expect(res.status(), path).not.toBe(307);
+    expect(res.headers()["content-security-policy"], path).toMatch(/default-src/);
+  }
+});
