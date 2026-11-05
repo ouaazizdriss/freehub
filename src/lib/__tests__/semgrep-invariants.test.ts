@@ -35,4 +35,8 @@ describe.skipIf(!SEMGREP)("invariants Semgrep", () => {
   it("SEC-09 : le code d'authenticité est comparé en temps constant", () => {
     expect(findingsIn("src/lib/documents/content.ts", "timing-unsafe-secret-comparison")).toEqual([]);
   });
+
+  it("SEC-14 : l'action de déconnexion revérifie la session", () => {
+    expect(findingsIn("src/components/shell/sidebar.tsx", "server-action-missing-authz")).toEqual([]);
+  });
 });

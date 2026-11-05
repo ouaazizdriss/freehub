@@ -16,8 +16,10 @@ export async function SidebarContent() {
 
   async function logout() {
     "use server";
+    // Session revérifiée à l'appel (l'action est un point d'entrée POST à part entière).
+    const current = await requireUser();
     // Révoque toutes les sessions de l'utilisateur (le jeton JWT seul ne peut pas l'être).
-    await db.user.update({ where: { id: user.id }, data: { sessionVersion: { increment: 1 } } });
+    await db.user.update({ where: { id: current.id }, data: { sessionVersion: { increment: 1 } } });
     await signOut({ redirectTo: "/login" });
   }
 
