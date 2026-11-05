@@ -3,6 +3,7 @@ import Credentials from "next-auth/providers/credentials";
 import MicrosoftEntraID from "next-auth/providers/microsoft-entra-id";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { sessionCookieConfig } from "@/lib/auth/cookies";
 import { tenantFromIssuer, trustedIdentity } from "@/lib/auth/entra";
 import { sendMail } from "@/lib/notify";
 import { clientIp, limited } from "@/lib/rate-limit";
@@ -106,6 +107,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   // Expiration après 2 h d'inactivité (jeton renouvelé toutes les 15 min d'activité), et au plus tard
   // SESSION_MAX_HOURS après le login (DAL) ; révocation immédiate par sessionVersion.
   session: { strategy: "jwt", maxAge: 2 * 60 * 60, updateAge: 15 * 60 },
+  // __Host- en production (SEC-10)
+  cookies: { sessionToken: sessionCookieConfig },
   events: {
     async signOut(message) {
       const token = "token" in message ? message.token : null;
