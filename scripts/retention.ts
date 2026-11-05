@@ -4,6 +4,8 @@
  *   npm run retention -- --apply # exécution
  * Durées : cf. docs/RGPD.md. Les CRA validés sont verrouillés en base ; la purge active
  * `app.retention_purge` pour sa seule transaction (seule exception prévue par les triggers).
+ * En production, DATABASE_URL désigne le rôle `fh_retention` (prisma/roles.sql) : le réglage n'a
+ * d'effet que pour ce rôle (et les superutilisateurs), jamais pour le rôle applicatif.
  */
 import "dotenv/config";
 import { readdir, rm, stat } from "node:fs/promises";

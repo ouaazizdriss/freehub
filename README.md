@@ -160,8 +160,10 @@ CRA sans avertissement, chacun recontrôlé côté serveur.
   `_test`), réinitialisée à chaque exécution ; un serveur `next dev` est lancé sur le port 3300. Avec
   `E2E_BASE_URL`, le serveur indiqué doit tourner sur cette même base (jamais sur la base de dev).
 - **RGPD** : `docs/RGPD.md` (registre, durées), `npm run retention`, export JSON des données d'un freelance.
-  En production, lancer la purge sous un rôle PostgreSQL dédié et retirer le droit TRUNCATE au rôle applicatif
-  (les triggers ne protègent pas contre un accès direct à la base avec des identifiants compromis).
+  En production : rôles PostgreSQL de `prisma/roles.sql` — l'application se connecte en `fh_app` (lecture/écriture,
+  ni DDL, ni TRUNCATE, ni désactivation de trigger), la purge en `fh_retention` (seul rôle pour lequel
+  `app.retention_purge` lève les verrous), les migrations avec le rôle propriétaire. L'application refuse de
+  démarrer si son rôle est superutilisateur ou propriétaire des tables.
 - **Recette** : `docs/RECETTE.md`.
 
 ## Exploitation

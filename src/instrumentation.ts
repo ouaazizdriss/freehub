@@ -2,7 +2,7 @@
  * Vérification de la configuration au démarrage du serveur (production) : une configuration
  * dangereuse ou incomplète empêche le démarrage au lieu d'échouer plus tard, en pleine transaction.
  */
-export function register() {
+export function register(): void | Promise<void> {
   if (process.env.NEXT_RUNTIME !== "nodejs" || process.env.NODE_ENV !== "production") return;
   const problems: string[] = [];
   const env = (name: string) => process.env[name]?.trim() ?? "";
@@ -17,6 +17,38 @@ export function register() {
   const dbProblem = databaseTransportProblem(env("DATABASE_URL"), env("DATABASE_ALLOW_PLAINTEXT") === "true");
   if (dbProblem) problems.push(dbProblem);
   if (problems.length > 0) throw new Error(`Configuration de production invalide :\n- ${problems.join("\n- ")}`);
+  return verifyDatabaseRole(env("DATABASE_URL"));
+}
+
+/**
+ * Le rôle de connexion de l'application ne doit être ni superutilisateur, ni propriétaire des tables :
+ * l'un comme l'autre peut désactiver les triggers qui verrouillent les CRA (SEC-02, prisma/roles.sql).
+ * Base injoignable au démarrage : avertissement seulement (l'application échouera de toute façon).
+ */
+export async function verifyDatabaseRole(connectionString: string): Promise<void> {
+  const { Client } = (await import("pg")).default;
+  const client = new Client({ connectionString });
+  let row: { rolsuper: boolean; owned: number } | undefined;
+  try {
+    await client.connect();
+    const res = await client.query<{ rolsuper: boolean; owned: number }>(
+      `SELECT r.rolsuper,
+              (SELECT count(*)::int FROM pg_tables WHERE schemaname = current_schema() AND tableowner = current_user) AS owned
+         FROM pg_roles r WHERE r.rolname = current_user`,
+    );
+    row = res.rows[0];
+  } catch {
+    console.warn("[config] Rôle de la base non vérifié : base injoignable au démarrage.");
+    return;
+  } finally {
+    await client.end().catch(() => {});
+  }
+  if (row?.rolsuper || (row?.owned ?? 0) > 0) {
+    throw new Error(
+      "Configuration de production invalide :\n- le rôle de DATABASE_URL est superutilisateur ou propriétaire des tables : " +
+        "utiliser le rôle fh_app (prisma/roles.sql)",
+    );
+  }
 }
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);

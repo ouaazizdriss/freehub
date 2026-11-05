@@ -42,10 +42,9 @@ test.describe("IDOR : un utilisateur ne peut pas lire les objets d'un autre", ()
   test("freelance A ne télécharge ni le CRA, ni la pièce, ni l'export RGPD de B", async ({ page }) => {
     const other = await timesheetOf("Sofia Amrani", "VALIDATED");
     const own = await timesheetOf("Camille Rey", "VALIDATED");
-    const doc = await one<{ id: string }>(
-      `SELECT d.id FROM "FreelancerDocument" d WHERE d."freelancerId" = $1 LIMIT 1`,
-      [(await timesheetOf("Karim Benali", "VALIDATED")).freelancerId],
-    );
+    const doc = await one<{ id: string }>(`SELECT d.id FROM "FreelancerDocument" d WHERE d."freelancerId" = $1 LIMIT 1`, [
+      (await timesheetOf("Karim Benali", "VALIDATED")).freelancerId,
+    ]);
 
     await login(page, "Camille Rey");
     // Témoin : son propre CRA est accessible
@@ -101,7 +100,9 @@ test.describe("Intégrité : CRA soumis et validés verrouillés en base", () =>
     await expect(
       client.query(`UPDATE "TimesheetDay" SET "overtimeHours" = 9 WHERE "timesheetId" = $1`, [validated.id]),
     ).rejects.toThrow(/verrouillés/);
-    await expect(client.query(`DELETE FROM "TimesheetDay" WHERE "timesheetId" = $1`, [validated.id])).rejects.toThrow(/verrouillés/);
+    await expect(client.query(`DELETE FROM "TimesheetDay" WHERE "timesheetId" = $1`, [validated.id])).rejects.toThrow(
+      /verrouillés/,
+    );
   });
 
   test("SQL brut : CRA soumis — saisie figée, seule la décision est possible", async () => {
@@ -160,5 +161,72 @@ test.describe("Sessions", () => {
     const replay = await browser.newContext({ storageState: copied });
     expect(await status(replay.request, "/api/rgpd/export")).not.toBe(200);
     await replay.close();
+  });
+});
+
+test.describe("SEC-02 : rôle applicatif sans privilège ; échappatoire des triggers réservée à la purge", () => {
+  // Rôles de test créés sur le serveur LOCAL de la base e2e (mots de passe locaux, jetables).
+  const roleUrl = (role: string) => {
+    const url = new URL(process.env.E2E_DATABASE_URL!);
+    url.username = role;
+    url.password = `${role}-e2e-local`;
+    return url.toString();
+  };
+
+  test.beforeAll(async () => {
+    const { readFileSync } = await import("node:fs");
+    await client.query(readFileSync("prisma/roles.sql", "utf8"));
+    for (const role of ["fh_app", "fh_retention"]) await client.query(`ALTER ROLE ${role} PASSWORD '${role}-e2e-local'`);
+  });
+
+  async function as<T>(role: string, fn: (c: pg.Client) => Promise<T>): Promise<T> {
+    const c = new pg.Client({ connectionString: roleUrl(role) });
+    await c.connect();
+    try {
+      return await fn(c);
+    } finally {
+      await c.end();
+    }
+  }
+
+  test("fh_app : DML seulement, ni désactivation de trigger, ni TRUNCATE, ni superutilisateur", async () => {
+    const validated = await timesheetOf("Sofia Amrani", "VALIDATED");
+    await as("fh_app", async (c) => {
+      const { rows } = await c.query("SELECT rolsuper FROM pg_roles WHERE rolname = current_user");
+      expect(rows[0].rolsuper).toBe(false);
+      expect((await c.query(`SELECT count(*)::int AS n FROM "Timesheet"`)).rows[0].n).toBeGreaterThan(0);
+      await expect(c.query(`ALTER TABLE "Timesheet" DISABLE TRIGGER ALL`)).rejects.toThrow(/owner|propriétaire/i);
+      await expect(c.query(`TRUNCATE "AuditLog"`)).rejects.toThrow(/permission|droit/i);
+      await expect(c.query(`SET session_replication_role = replica`)).rejects.toThrow(/permission|droit/i);
+      await expect(c.query(`UPDATE "Timesheet" SET "totalAmountCents" = 1 WHERE id = $1`, [validated.id])).rejects.toThrow(
+        // Message selon l'état du scellement : verrou du CRA validé, ou code d'authenticité exigé
+        /modification interdite|validé : code d'authenticité obligatoire/,
+      );
+    });
+  });
+
+  test("fh_app : activer app.retention_purge ne lève pas les verrous", async () => {
+    const validated = await timesheetOf("Sofia Amrani", "VALIDATED");
+    await as("fh_app", async (c) => {
+      await c.query("BEGIN");
+      await c.query(`SELECT set_config('app.retention_purge', 'on', true)`);
+      await expect(c.query(`UPDATE "Timesheet" SET "totalAmountCents" = 1 WHERE id = $1`, [validated.id])).rejects.toThrow(
+        // Message selon l'état du scellement : verrou du CRA validé, ou code d'authenticité exigé
+        /modification interdite|validé : code d'authenticité obligatoire/,
+      );
+      await c.query("ROLLBACK");
+    });
+  });
+
+  test("fh_retention : la purge reste possible (dans une transaction annulée)", async () => {
+    const validated = await timesheetOf("Sofia Amrani", "VALIDATED");
+    await as("fh_retention", async (c) => {
+      await c.query("BEGIN");
+      await c.query(`SELECT set_config('app.retention_purge', 'on', true)`);
+      await c.query(`DELETE FROM "TimesheetDay" WHERE "timesheetId" = $1`, [validated.id]);
+      const res = await c.query(`DELETE FROM "Timesheet" WHERE id = $1`, [validated.id]);
+      expect(res.rowCount).toBe(1);
+      await c.query("ROLLBACK");
+    });
   });
 });

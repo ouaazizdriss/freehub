@@ -1,5 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { register } from "../instrumentation";
+
+// Client PostgreSQL simulé : rôle courant renvoyé par la requête de contrôle de verifyDatabaseRole.
+let dbRole: { rolsuper: boolean; owned: number } | Error = { rolsuper: false, owned: 0 };
+vi.mock("pg", () => ({
+  default: {
+    Client: class {
+      async connect() {
+        if (dbRole instanceof Error) throw dbRole;
+      }
+      async query() {
+        return { rows: [dbRole] };
+      }
+      async end() {}
+    },
+  },
+}));
+
+const { register } = await import("../instrumentation");
 
 const VALID = {
   NEXT_RUNTIME: "nodejs",
@@ -51,5 +68,37 @@ describe("SEC-11 : TLS imposé vers une base distante en production", () => {
     vi.stubEnv("DATABASE_URL", "postgresql://app@db:5432/hub");
     vi.stubEnv("DATABASE_ALLOW_PLAINTEXT", "true");
     expect(() => register()).not.toThrow();
+  });
+});
+
+describe("SEC-02 : rôle de connexion sans privilège en production", () => {
+  beforeEach(() => {
+    for (const [k, v] of Object.entries(VALID)) vi.stubEnv(k, v);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    dbRole = { rolsuper: false, owned: 0 };
+  });
+
+  it("rôle applicatif (fh_app) : démarrage autorisé", async () => {
+    dbRole = { rolsuper: false, owned: 0 };
+    await expect(register()).resolves.toBeUndefined();
+  });
+
+  it("superutilisateur : démarrage refusé", async () => {
+    dbRole = { rolsuper: true, owned: 0 };
+    await expect(register()).rejects.toThrow(/superutilisateur ou propriétaire/);
+  });
+
+  it("propriétaire des tables : démarrage refusé", async () => {
+    dbRole = { rolsuper: false, owned: 12 };
+    await expect(register()).rejects.toThrow(/superutilisateur ou propriétaire/);
+  });
+
+  it("base injoignable : avertissement, pas de blocage", async () => {
+    dbRole = new Error("ECONNREFUSED");
+    await expect(register()).resolves.toBeUndefined();
+    expect(console.warn).toHaveBeenCalled();
   });
 });
