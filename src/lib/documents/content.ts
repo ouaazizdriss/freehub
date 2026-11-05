@@ -7,7 +7,7 @@ import type { Prisma, TimesheetStatus } from "@/generated/prisma/client";
 import { DAY_SELECT, holidaysFor, toEditableDay } from "@/lib/queries/cra-editor";
 import { timesheetScope } from "@/lib/queries/validation";
 import { getFile } from "@/lib/storage";
-import { authCodeSecret, computeAuthCode, sha256 } from "./auth-code";
+import { authCodeSecret, computeAuthCode, sameCode, sha256 } from "./auth-code";
 
 const FROZEN: TimesheetStatus[] = ["SUBMITTED", "VALIDATED"];
 
@@ -238,7 +238,7 @@ export async function verifyAuthCode(code: string) {
   const row = await db.timesheet.findUnique({ where: { authCode: code }, select: DOCUMENT_SELECT });
   if (row && FROZEN.includes(row.status)) {
     const doc = await toDocument(row);
-    return { kind: "current" as const, doc, intact: expectedAuthCode(doc).code === code };
+    return { kind: "current" as const, doc, intact: sameCode(expectedAuthCode(doc).code, code) };
   }
   // PDF provisoire d'un CRA validé depuis : version remplacée, pas un faux.
   const superseded = await db.timesheet.findUnique({ where: { submittedCode: code }, select: DOCUMENT_SELECT });

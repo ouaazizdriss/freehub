@@ -31,4 +31,8 @@ describe.skipIf(!SEMGREP)("invariants Semgrep", () => {
   it("faux positifs confirmés : actions publiques de connexion et de vérification annotées", () => {
     expect(findings.filter((f) => /^src\/app\/(login|verify)\//.test(f.path))).toEqual([]);
   });
+
+  it("SEC-09 : le code d'authenticité est comparé en temps constant", () => {
+    expect(findingsIn("src/lib/documents/content.ts", "timing-unsafe-secret-comparison")).toEqual([]);
+  });
 });
