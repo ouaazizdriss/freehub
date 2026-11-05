@@ -17,7 +17,11 @@ COPY prisma.config.ts ./
 ARG BUILD_DATABASE_URL="postgresql://build:build@localhost:5432/build"
 RUN DATABASE_URL="$BUILD_DATABASE_URL" npm ci --no-audit --no-fund
 COPY . .
-RUN DATABASE_URL="$BUILD_DATABASE_URL" npm run build && npm prune --omit=dev --no-audit --no-fund
+# Cartes de sources du serveur supprimées : non servies, mais elles embarqueraient tout le code
+# source dans l'image (SEC-15).
+RUN DATABASE_URL="$BUILD_DATABASE_URL" npm run build \
+    && find .next -name '*.map' -delete \
+    && npm prune --omit=dev --no-audit --no-fund
 
 FROM ${NODE_IMAGE} AS runtime
 WORKDIR /app

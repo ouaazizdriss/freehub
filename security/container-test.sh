@@ -4,7 +4,7 @@
 set -uo pipefail
 IMAGE="${1:-freelance-hub:local}"
 shift || true
-CHECKS="${*:-npm}"
+CHECKS="${*:-npm sourcemaps}"
 fail=0
 ok() { printf '  \033[32m✓\033[0m %s\n' "$1"; }
 ko() { printf '  \033[31m✗\033[0m %s\n' "$1"; fail=1; }
