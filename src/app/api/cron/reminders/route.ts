@@ -7,6 +7,7 @@ import { reminderMail, sendMail } from "@/lib/notify";
 import { fromIso } from "@/lib/queries/cra-editor";
 import { expectedTimesheets } from "@/lib/queries/referential";
 import { Prisma } from "@/generated/prisma/client";
+import { clientIp } from "@/lib/rate-limit";
 import { securityEvent } from "@/lib/security-log";
 import { isCalendarDate } from "@/lib/validation";
 
@@ -28,7 +29,7 @@ function authorized(request: Request): boolean {
 export async function POST(request: Request) {
   await connection();
   if (!authorized(request)) {
-    await securityEvent("CRON_UNAUTHORIZED", { ip: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null });
+    await securityEvent("CRON_UNAUTHORIZED", { ip: await clientIp() });
     return new Response("Non autorisé", { status: 401 });
   }
 
