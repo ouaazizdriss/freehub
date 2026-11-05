@@ -33,12 +33,12 @@ Aucune vulnérabilité critique ni élevée n'est exploitable dans le code appli
 
 Les 19 constats sont **corrigés**. Chaque correctif fait l'objet d'un commit `security(<ID>): …` accompagné d'un
 test qui échouait avant et passe après (sauf mention). Vérification finale : `security:all` (code 0), 148 tests
-unitaires, 33 tests e2e, `tsc` et ESLint propres.
+unitaires (151 après la revue finale), 34 tests e2e, `tsc` et ESLint propres.
 
 | ID | Statut | Commit(s) | Test de non-régression |
 |---|---|---|---|
 | SEC-01 | Corrigé | `badff73`, `0cf7095` | `src/lib/__tests__/rate-limit.test.ts` ; règle Semgrep `forwarded-header-read-outside-client-ip` |
-| SEC-02 | Corrigé (déploiement : appliquer `prisma/roles.sql`) | `c739509` | e2e `SEC-02` (rôles `fh_app` / `fh_retention`) ; `src/__tests__/instrumentation.test.ts` |
+| SEC-02 | Corrigé (déploiement : appliquer `prisma/roles.sql`) | `c739509`, `8d97990`, `a21cf4d` | e2e `SEC-02` (rôles `fh_app` / `fh_retention`, vues temporaires masquantes) ; `src/__tests__/instrumentation.test.ts` |
 | SEC-03 | Corrigé (10 h, `SESSION_MAX_HOURS`) | `b111bcb` | `src/lib/auth/__tests__/dal.test.ts` |
 | SEC-04 | Corrigé | `f3d4f1a`, `1363167` | e2e `SEC-04` (nonce unique, pas de `'unsafe-inline'`, aucune violation) ; vérifié sur l'image de production |
 | SEC-05 | Corrigé | `0213ee3` | `src/lib/documents/__tests__/xlsx.test.ts` ; Semgrep `excel-formula-injection` |
@@ -60,6 +60,14 @@ unitaires, 33 tests e2e, `tsc` et ESLint propres.
 Commits d'accompagnement : `2990a3a` et `9afdb5a` (faux positifs Semgrep annotés `nosemgrep` avec justification),
 `6c032e5` (zéro constat Semgrep non justifié dans `src/`), `2ac5d05` (stabilisation de la suite e2e : limite de
 connexion remise à zéro entre tests, brouillon choisi dynamiquement), `d29b8af` (seuil OSV local = CI), `5eb7451` (formatage).
+
+**Revue de sécurité du diff final** (`/security-review` indisponible faute de remote `origin` dans le dépôt
+local ; revue équivalente par un agent indépendant) : deux constats, corrigés.
+- *Moyen, confirmé* — les fonctions de verrouillage s'exécutaient avec le `search_path` de l'appelant : `fh_app`
+  pouvait masquer `pg_roles` (ou `"Timesheet"`) par une vue temporaire et lever les verrous. Corrigé par
+  `8d97990` (`search_path` fixé, noms qualifiés, TEMP retiré à PUBLIC), test e2e à l'appui.
+- *Faible* — le contrôle de rôle au démarrage ignorait les privilèges hérités (membre du propriétaire, d'un
+  superutilisateur ou de `fh_retention`). Corrigé par `a21cf4d`.
 
 **Changements de comportement à connaître avant le déploiement**
 - **SEC-04** : Cache Components et le prérendu partiel sont désactivés ; toutes les pages sont rendues à la demande.
