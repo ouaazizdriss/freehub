@@ -1,0 +1,16 @@
+# Jamais dans le contexte de build : secrets, données privées, artefacts locaux
+.env
+.env.*
+!.env.example
+.git
+node_modules
+.next
+storage
+test-results
+playwright-report
+security/reports
+*.tsbuildinfo
+src/generated
+.claude
+.agents
+.windsurf

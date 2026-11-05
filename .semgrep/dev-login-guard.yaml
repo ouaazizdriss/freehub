@@ -1,0 +1,54 @@
+rules:
+  - id: dev-login-provider-unguarded
+    message: >-
+      Provider Credentials enregistré hors de la garde `if (devLoginEnabled)`. La connexion de démo
+      (sans mot de passe) ne doit exister que lorsque devLoginEnabled est vrai : jamais en production,
+      jamais avec le SSO configuré, jamais avec une APP_URL non locale.
+    severity: ERROR
+    languages: [typescript]
+    metadata:
+      category: security
+      cwe: "CWE-489: Active Debug Code"
+      owasp: "A07:2021 - Identification and Authentication Failures"
+      confidence: HIGH
+    patterns:
+      - pattern: Credentials(...)
+      - pattern-not-inside: |
+          if (devLoginEnabled) { ... }
+      - pattern-not-inside: |
+          devLoginEnabled ? $A : $B
+
+  - id: dev-login-runtime-only-guard
+    message: >-
+      Garde de la connexion de démo activable par une simple variable d'exécution. Elle doit inclure
+      `process.env.NODE_ENV !== "production"` sous cette forme exacte : Next.js remplace cette expression
+      au build, la connexion de démo est alors absente du bundle de production (un changement
+      d'environnement à l'exécution ne peut pas la réactiver).
+    severity: ERROR
+    languages: [typescript]
+    metadata:
+      category: security
+      cwe: "CWE-489: Active Debug Code"
+      confidence: HIGH
+    patterns:
+      - pattern: const $G = <... process.env.AUTH_DEV_LOGIN ...>;
+      - pattern-not: const $G = <... process.env.NODE_ENV !== "production" ...>;
+
+  - id: runtime-only-node-env-check
+    message: >-
+      Accès dynamique à NODE_ENV : non remplacé au build par Next.js, il est évalué à l'exécution et
+      modifiable par l'environnement. Utiliser `process.env.NODE_ENV` en accès direct.
+    severity: WARNING
+    languages: [typescript]
+    metadata:
+      category: security
+      cwe: "CWE-489: Active Debug Code"
+      confidence: MEDIUM
+    pattern-either:
+      - pattern: process.env["NODE_ENV"]
+      - pattern: |
+          const { ..., NODE_ENV, ... } = process.env;
+      - pattern: |
+          const $ENV = process.env;
+          ...
+          $ENV.NODE_ENV

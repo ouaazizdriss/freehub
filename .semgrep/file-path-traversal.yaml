@@ -1,0 +1,85 @@
+rules:
+  - id: fs-outside-storage-module
+    message: >-
+      Accès au système de fichiers avec un chemin variable hors de @/lib/storage. Les fichiers privés
+      passent uniquement par putFile/getFile/removeFile (clés générées par newKey, validées par
+      isStorageKey, résolues sous la racine de stockage).
+    severity: WARNING
+    languages: [typescript]
+    metadata:
+      category: security
+      cwe: "CWE-22: Improper Limitation of a Pathname to a Restricted Directory"
+      owasp: "A01:2021 - Broken Access Control"
+      confidence: MEDIUM
+    paths:
+      exclude:
+        - "src/lib/storage.ts"
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              import { ..., $FN, ... } from "node:fs/promises";
+              ...
+          - pattern-inside: |
+              import { ..., $FN, ... } from "fs/promises";
+              ...
+          - pattern-inside: |
+              import { ..., $FN, ... } from "node:fs";
+              ...
+          - pattern-inside: |
+              import { ..., $FN, ... } from "fs";
+              ...
+      - pattern: $FN($PATH, ...)
+      - metavariable-regex:
+          metavariable: $FN
+          regex: ^(readFile|writeFile|appendFile|rm|unlink|readdir|mkdir|open|createReadStream|createWriteStream|copyFile|rename|stat|lstat|access|readFileSync|writeFileSync|rmSync|unlinkSync|readdirSync|existsSync)$
+      - pattern-not: $FN("...", ...)
+
+  - id: storage-path-from-user-input
+    message: >-
+      Clé de stockage ou chemin dérivé d'une entrée utilisateur (paramètre de requête, FormData,
+      paramètre de route). Les clés viennent de newKey() puis de la base ; toute clé reçue doit être
+      validée par isStorageKey() et le chemin résolu vérifié sous la racine.
+    severity: ERROR
+    languages: [typescript]
+    metadata:
+      category: security
+      cwe: "CWE-22: Improper Limitation of a Pathname to a Restricted Directory"
+      owasp: "A01:2021 - Broken Access Control"
+      confidence: MEDIUM
+    mode: taint
+    pattern-sources:
+      - pattern: $FD.get(...)
+      - pattern: new URL($R.url).searchParams.get(...)
+      - pattern: $R.nextUrl.searchParams.get(...)
+      - pattern: (await params).$K
+      - patterns:
+          - pattern-inside: |
+              export async function $M($REQ, { params }) { ... }
+          - pattern: params
+    pattern-sanitizers:
+      - pattern: newKey(...)
+      - patterns:
+          - pattern-inside: |
+              if (!isStorageKey($K)) { ... }
+              ...
+          - pattern: $K
+      - patterns:
+          - pattern-inside: |
+              if (isStorageKey($K)) { ... }
+          - pattern: $K
+      # Clés relues en base : générées par newKey() à l'écriture, jamais fournies par l'utilisateur
+      - pattern: db.$MODEL.$METHOD(...)
+      - pattern: tx.$MODEL.$METHOD(...)
+    pattern-sinks:
+      # Seul le premier argument (clé / chemin) compte, pas le contenu écrit
+      - patterns:
+          - pattern-either:
+              - pattern: getFile($K, ...)
+              - pattern: putFile($K, ...)
+              - pattern: removeFile($K, ...)
+              - pattern: path.join(..., $K, ...)
+              - pattern: path.resolve(..., $K, ...)
+              - pattern: readFile($K, ...)
+              - pattern: writeFile($K, ...)
+              - pattern: createReadStream($K, ...)
+          - focus-metavariable: $K

@@ -1,0 +1,7 @@
+# OSV-Scanner : vulnérabilités ignorées (faux positifs ou risques acceptés et documentés).
+# Format d'une entrée (une par vulnérabilité, avec date de réexamen obligatoire) :
+#
+# [[IgnoredVulns]]
+# id = "GHSA-xxxx-xxxx-xxxx"
+# ignoreUntil = 2027-01-31          # réexamen obligatoire
+# reason = "Pourquoi ce n'est pas exploitable ici (chemin de code, entrée non contrôlée…)"

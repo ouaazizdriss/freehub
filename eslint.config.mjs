@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Fixtures des règles Semgrep : code volontairement vulnérable
+    ".semgrep/**",
   ]),
 ]);
 

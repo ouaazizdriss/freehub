@@ -1,0 +1,35 @@
+rules:
+  - id: server-action-input-not-validated
+    message: >-
+      Server Action recevant une entrée sans validation Zod. Les types TypeScript n'existent pas à
+      l'exécution : n'importe quel client peut envoyer n'importe quelle charge. Valider l'entrée avec
+      `schema.safeParse(...)` (ou `.parse`) avant usage.
+    severity: WARNING
+    languages: [typescript]
+    metadata:
+      category: security
+      cwe: "CWE-20: Improper Input Validation"
+      owasp: "A03:2021 - Injection"
+      confidence: MEDIUM
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-inside: |
+                  "use server";
+                  ...
+              - pattern-either:
+                  - pattern: export async function $F($P, ...) { ... }
+                  - pattern: export const $F = async ($P, ...) => { ... };
+          - pattern: |
+              async function $F($P, ...) { "use server"; ... }
+      # Une validation Zod quelque part dans le corps
+      - pattern-not: |
+          async function $F(...) { ... <... $S.safeParse(...) ...>; ... }
+      - pattern-not: |
+          export async function $F(...) { ... <... $S.safeParse(...) ...>; ... }
+      - pattern-not: |
+          export async function $F(...) { ... <... $S.parse(...) ...>; ... }
+      - pattern-not: |
+          async function $F(...) { ... <... $S.parse(...) ...>; ... }
+      - pattern-not: |
+          export const $F = async (...) => { ... <... $S.safeParse(...) ...>; ... };

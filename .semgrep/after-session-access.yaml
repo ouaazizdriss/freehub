@@ -1,0 +1,24 @@
+rules:
+  - id: after-reads-request-scope
+    message: >-
+      Callback after() qui lit la session ou la requête ($CALL). after() s'exécute après l'envoi de la
+      réponse : capturer l'identité (user.id, user.name) et les données AVANT after() et les passer au
+      callback.
+    severity: WARNING
+    languages: [typescript]
+    metadata:
+      category: security
+      cwe: "CWE-367: Time-of-check Time-of-use (TOCTOU) Race Condition"
+      confidence: HIGH
+      references:
+        - node_modules/next/dist/docs/01-app/03-api-reference/04-functions/after.md
+    patterns:
+      - pattern-either:
+          - pattern-inside: after($CB)
+          - pattern-inside: after($CB, ...)
+      - pattern-either:
+          - pattern: $CALL()
+          - pattern: $CALL(...)
+      - metavariable-regex:
+          metavariable: $CALL
+          regex: ^(auth|cookies|headers|getCurrentUser|requireUser|requireRole|authorize|draftMode)$

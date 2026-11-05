@@ -1,0 +1,74 @@
+# Plan d'automatisation ZAP — scan authentifié de l'instance locale.
+# Variables (fournies par auth-scan.sh) : ZAP_TARGET, ZAP_AUTH_COOKIE.
+# Les formulaires ne sont PAS soumis par l'araignée (postForm: false) : pas de déconnexion
+# (qui révoquerait la session via sessionVersion) ni de mutation involontaire des données de démo.
+env:
+  contexts:
+    - name: freelance-hub
+      urls:
+        - ${ZAP_TARGET}
+      includePaths:
+        - ${ZAP_TARGET}.*
+      excludePaths:
+        - ${ZAP_TARGET}/api/auth/signout.*
+        - ${ZAP_TARGET}/api/auth/callback.*
+        - ${ZAP_TARGET}/api/cron/.*
+        - ${ZAP_TARGET}/_next/static/.*
+  parameters:
+    failOnError: true
+    progressToStdout: true
+
+jobs:
+  - type: replacer
+    parameters:
+      deleteAllRules: true
+    rules:
+      - description: Cookie de session Auth.js
+        matchType: req_header
+        matchString: Cookie
+        matchRegex: false
+        replacementString: ${ZAP_AUTH_COOKIE}
+        tokenProcessing: false
+
+  - type: requestor
+    requests:
+      - url: ${ZAP_TARGET}/
+      - url: ${ZAP_TARGET}/cra
+      - url: ${ZAP_TARGET}/validation
+      - url: ${ZAP_TARGET}/freelances
+      - url: ${ZAP_TARGET}/missions
+      - url: ${ZAP_TARGET}/absences
+      - url: ${ZAP_TARGET}/pilotage
+      - url: ${ZAP_TARGET}/api/rgpd/export
+      - url: ${ZAP_TARGET}/verify
+
+  - type: spider
+    parameters:
+      context: freelance-hub
+      maxDuration: 5
+      postForm: false
+      processForm: false
+
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+
+  - type: activeScan
+    parameters:
+      context: freelance-hub
+      maxScanDurationInMins: 20
+      maxRuleDurationInMins: 3
+    policyDefinition:
+      defaultStrength: medium
+      defaultThreshold: medium
+
+  - type: report
+    parameters:
+      template: traditional-html
+      reportDir: /zap/wrk/reports
+      reportFile: zap-auth.html
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: /zap/wrk/reports
+      reportFile: zap-auth.json

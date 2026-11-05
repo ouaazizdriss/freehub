@@ -17,7 +17,15 @@
     "db:reset": "prisma migrate reset --force",
     "postinstall": "prisma generate",
     "test:e2e": "playwright test",
-    "retention": "tsx scripts/retention.ts"
+    "retention": "tsx scripts/retention.ts",
+    "security:semgrep": "bash security/run.sh semgrep",
+    "security:secrets": "bash security/run.sh secrets-history",
+    "security:secrets:staged": "bash security/run.sh secrets",
+    "security:deps": "bash security/run.sh deps && bash security/run.sh supply-chain",
+    "security:container": "bash security/run.sh container",
+    "security:dast": "bash security/run.sh dast",
+    "security:all": "bash security/run.sh all",
+    "security:hooks": "git config core.hooksPath .githooks && chmod +x .githooks/pre-commit"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

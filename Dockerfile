@@ -1,0 +1,39 @@
+# syntax=docker/dockerfile:1.7
+# Image de production de Freelance Hub (également scannée par Trivy et Hadolint).
+# - image de base épinglée par digest (mise à jour : docker buildx imagetools inspect node:24-alpine) ;
+# - aucun secret dans les couches : toute la configuration arrive par l'environnement à l'exécution ;
+# - exécution en utilisateur non root, système de fichiers en lecture seule possible
+#   (seuls STORAGE_DIR et /tmp doivent être inscriptibles, cf. docker run --read-only).
+ARG NODE_IMAGE=node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85
+
+FROM ${NODE_IMAGE} AS build
+WORKDIR /app
+ENV NEXT_TELEMETRY_DISABLED=1
+COPY package.json package-lock.json ./
+COPY prisma ./prisma
+COPY prisma.config.ts ./
+# URL factice (non secrète) : `prisma generate` et la collecte des pages au build instancient le
+# client Prisma sans ouvrir de connexion. La vraie URL est fournie à l'exécution.
+ARG BUILD_DATABASE_URL="postgresql://build:build@localhost:5432/build"
+RUN DATABASE_URL="$BUILD_DATABASE_URL" npm ci --no-audit --no-fund
+COPY . .
+RUN DATABASE_URL="$BUILD_DATABASE_URL" npm run build && npm prune --omit=dev --no-audit --no-fund
+
+FROM ${NODE_IMAGE} AS runtime
+WORKDIR /app
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    PORT=3000 \
+    STORAGE_DIR=/data/storage
+RUN mkdir -p /data/storage && chown -R node:node /data
+COPY --from=build --chown=root:root /app/package.json /app/next.config.ts /app/prisma.config.ts ./
+COPY --from=build --chown=root:root /app/node_modules ./node_modules
+COPY --from=build --chown=root:root /app/prisma ./prisma
+COPY --from=build --chown=root:root /app/public ./public
+COPY --from=build --chown=root:root /app/src/generated ./src/generated
+COPY --from=build --chown=node:node /app/.next ./.next
+USER node
+EXPOSE 3000
+VOLUME ["/data/storage"]
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 CMD wget -q -O /dev/null http://127.0.0.1:3000/verify || exit 1
+CMD ["node_modules/.bin/next", "start"]

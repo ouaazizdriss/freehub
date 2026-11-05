@@ -1,0 +1,48 @@
+rules:
+  - id: route-handler-missing-authz
+    message: >-
+      Route Handler sans contrôle d'accès. Appeler `await authorize(roles, request)` de
+      @/lib/documents/http avant tout accès aux données (codes 401/403 explicites, contrôle intersite).
+      Seule exception : une route de cron qui vérifie le Bearer CRON_SECRET en temps constant.
+    severity: ERROR
+    languages: [typescript]
+    metadata:
+      category: security
+      cwe: "CWE-862: Missing Authorization"
+      owasp: "A01:2021 - Broken Access Control"
+      confidence: HIGH
+    patterns:
+      - pattern: |
+          export async function $METHOD(...) { ... }
+      - metavariable-regex:
+          metavariable: $METHOD
+          regex: ^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$
+      - pattern-not: |
+          export async function $METHOD(...) { ... const $U = await authorize(...); ... }
+      - pattern-not: |
+          export async function $METHOD(...) { ... await authorize(...); ... }
+      # Cron : fonction locale qui lit CRON_SECRET, appelée comme garde en tête de handler
+      - pattern-not-inside: |
+          function $GUARD(...) { ... <... process.env.CRON_SECRET ...>; ... }
+          ...
+          export async function $METHOD(...) { ... if (!$GUARD(...)) { ... return ...; } ... }
+
+  - id: cron-secret-fails-open
+    message: >-
+      Garde du cron : CRON_SECRET absent ou vide doit refuser l'accès (fail closed). Vérifier la
+      présence (et une longueur minimale) du secret avant toute comparaison.
+    severity: ERROR
+    languages: [typescript]
+    metadata:
+      category: security
+      cwe: "CWE-636: Not Failing Securely"
+      confidence: MEDIUM
+    patterns:
+      - pattern: |
+          function $GUARD(...) { ... }
+      - pattern: |
+          function $GUARD(...) { ... <... process.env.CRON_SECRET ...>; ... }
+      - pattern-not: |
+          function $GUARD(...) { ... if (!$S || ...) return false; ... }
+      - pattern-not: |
+          function $GUARD(...) { ... if (!$S) return false; ... }

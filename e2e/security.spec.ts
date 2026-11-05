@@ -1,0 +1,145 @@
+import { execFileSync } from "node:child_process";
+import { expect, test, type APIRequestContext } from "@playwright/test";
+import pg from "pg";
+import { login } from "./helpers";
+
+/**
+ * Tests de sécurité (audit phase 3) : contrôle d'accès objet (IDOR), verrous des CRA figés, cron.
+ * Les identifiants des objets d'autrui sont lus directement en base (données du seed).
+ */
+
+let client: pg.Client;
+
+test.beforeAll(async () => {
+  client = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
+  await client.connect();
+});
+test.afterAll(async () => {
+  await client.end();
+});
+
+async function one<T extends Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T> {
+  const { rows } = await client.query(sql, params);
+  if (!rows[0]) throw new Error(`Aucune ligne : ${sql}`);
+  return rows[0] as T;
+}
+
+/** CRA (le plus récent, statut donné) d'un freelance désigné par son nom. */
+function timesheetOf(name: string, status: string) {
+  return one<{ id: string; freelancerId: string }>(
+    `SELECT t.id, t."freelancerId" FROM "Timesheet" t
+       JOIN "Freelancer" f ON f.id = t."freelancerId" JOIN "User" u ON u.id = f."userId"
+      WHERE u.name = $1 AND t.status = $2 ORDER BY t.month DESC LIMIT 1`,
+    [name, status],
+  );
+}
+
+async function status(request: APIRequestContext, path: string) {
+  return (await request.get(path, { maxRedirects: 0 })).status();
+}
+
+test.describe("IDOR : un utilisateur ne peut pas lire les objets d'un autre", () => {
+  test("freelance A ne télécharge ni le CRA, ni la pièce, ni l'export RGPD de B", async ({ page }) => {
+    const other = await timesheetOf("Sofia Amrani", "VALIDATED");
+    const own = await timesheetOf("Camille Rey", "VALIDATED");
+    const doc = await one<{ id: string }>(
+      `SELECT d.id FROM "FreelancerDocument" d WHERE d."freelancerId" = $1 LIMIT 1`,
+      [(await timesheetOf("Karim Benali", "VALIDATED")).freelancerId],
+    );
+
+    await login(page, "Camille Rey");
+    // Témoin : son propre CRA est accessible
+    expect(await status(page.request, `/api/cra/${own.id}/pdf`)).toBe(200);
+    // CRA d'autrui : introuvable (le périmètre est dans la requête, pas de fuite d'existence)
+    expect(await status(page.request, `/api/cra/${other.id}/pdf`)).toBe(404);
+    expect(await status(page.request, `/api/cra/${other.id}/xlsx`)).toBe(404);
+    // Pièce justificative d'autrui
+    expect(await status(page.request, `/api/documents/${doc.id}`)).toBe(404);
+
+    // Export RGPD : le paramètre ?freelance= est ignoré pour un freelance (toujours ses propres données)
+    const res = await page.request.get(`/api/rgpd/export?freelance=${other.freelancerId}`);
+    expect(res.status()).toBe(200);
+    const body = await res.text();
+    expect(body).toContain("Camille Rey");
+    expect(body).not.toContain("Sofia Amrani");
+    expect(body).not.toContain(other.freelancerId);
+  });
+
+  test("manager hors périmètre : CRA d'une autre mission introuvable, export mensuel refusé aux freelances", async ({ page }) => {
+    const outOfScope = await timesheetOf("Camille Rey", "VALIDATED"); // mission de Mehdi Tazi
+    const inScope = await timesheetOf("Sofia Amrani", "VALIDATED"); // mission de Salma Berrada
+    await login(page, "Salma Berrada");
+    expect(await status(page.request, `/api/cra/${inScope.id}/pdf`)).toBe(200);
+    expect(await status(page.request, `/api/cra/${outOfScope.id}/pdf`)).toBe(404);
+    expect(await status(page.request, `/api/rgpd/export?freelance=${outOfScope.freelancerId}`)).toBe(403);
+
+    await login(page, "Camille Rey");
+    expect(await status(page.request, "/api/exports/monthly?month=2026-09")).toBe(403);
+  });
+
+  test("brouillon d'un freelance : invisible pour son manager", async ({ page }) => {
+    const draft = await timesheetOf("Camille Rey", "DRAFT");
+    await login(page, "Mehdi Tazi");
+    expect(await status(page.request, `/api/cra/${draft.id}/pdf`)).toBe(404);
+  });
+
+  test("téléchargement déclenché depuis un autre site : refusé", async ({ page }) => {
+    const own = await timesheetOf("Camille Rey", "VALIDATED");
+    await login(page, "Camille Rey");
+    const res = await page.request.get(`/api/cra/${own.id}/pdf`, { headers: { "sec-fetch-site": "cross-site" } });
+    expect(res.status()).toBe(403);
+  });
+});
+
+test.describe("Intégrité : CRA soumis et validés verrouillés en base", () => {
+  test("SQL brut : modification et suppression d'un CRA validé refusées", async () => {
+    const validated = await timesheetOf("Sofia Amrani", "VALIDATED");
+    await expect(client.query(`UPDATE "Timesheet" SET "totalAmountCents" = 1 WHERE id = $1`, [validated.id])).rejects.toThrow(
+      /modification interdite/,
+    );
+    await expect(client.query(`DELETE FROM "Timesheet" WHERE id = $1`, [validated.id])).rejects.toThrow(/suppression interdite/);
+    await expect(
+      client.query(`UPDATE "TimesheetDay" SET "overtimeHours" = 9 WHERE "timesheetId" = $1`, [validated.id]),
+    ).rejects.toThrow(/verrouillés/);
+    await expect(client.query(`DELETE FROM "TimesheetDay" WHERE "timesheetId" = $1`, [validated.id])).rejects.toThrow(/verrouillés/);
+  });
+
+  test("SQL brut : CRA soumis — saisie figée, seule la décision est possible", async () => {
+    const submitted = await timesheetOf("Léa Fontaine", "SUBMITTED");
+    await expect(client.query(`UPDATE "Timesheet" SET "totalWorkHalfDays" = 0 WHERE id = $1`, [submitted.id])).rejects.toThrow(
+      /modification interdite/,
+    );
+    await expect(client.query(`UPDATE "Timesheet" SET status = 'DRAFT' WHERE id = $1`, [submitted.id])).rejects.toThrow(
+      /transition vers DRAFT interdite/,
+    );
+    await expect(
+      client.query(
+        `INSERT INTO "TimesheetDay" (id, "timesheetId", date, "workHalfDays", "absenceHalfDays", "overtimeHours", "onCall")
+         VALUES ('sec-test-day', $1, '2026-10-31', 2, 0, 0, false)`,
+        [submitted.id],
+      ),
+    ).rejects.toThrow(/verrouillés/);
+  });
+
+  test("Prisma : modification d'un CRA validé refusée", async () => {
+    const validated = await timesheetOf("Sofia Amrani", "VALIDATED");
+    // Client Prisma de l'application, chargé par tsx dans un processus séparé
+    const out = execFileSync("npx", ["tsx", "e2e/support/prisma-lock-check.ts", validated.id], {
+      env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL },
+      encoding: "utf8",
+    });
+    const result = JSON.parse(out.trim().split("\n").at(-1)!) as Record<"update" | "delete" | "days", string>;
+    expect(result.update).toMatch(/modification interdite/);
+    expect(result.delete).toMatch(/suppression interdite/);
+    expect(result.days).toMatch(/verrouillés/);
+  });
+});
+
+test.describe("Cron des relances", () => {
+  test("refus sans secret, avec un mauvais secret, et en GET", async ({ request }) => {
+    expect((await request.post("/api/cron/reminders")).status()).toBe(401);
+    const wrong = "Bearer " + "x".repeat(40);
+    expect((await request.post("/api/cron/reminders", { headers: { authorization: wrong } })).status()).toBe(401);
+    expect((await request.get("/api/cron/reminders")).status()).toBe(405);
+  });
+});

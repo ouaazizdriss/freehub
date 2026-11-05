@@ -1,0 +1,4 @@
+# Hadolint : échec dès l'avertissement. Toute exception doit être justifiée ici.
+failure-threshold: warning
+trustedRegistries:
+  - docker.io

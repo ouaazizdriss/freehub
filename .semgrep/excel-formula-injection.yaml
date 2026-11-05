@@ -1,0 +1,43 @@
+rules:
+  - id: excel-formula-injection
+    message: >-
+      Donnée saisie par un utilisateur écrite dans une cellule exceljs sans neutralisation. Un texte
+      commençant par =, +, -, @, tabulation ou retour chariot devient une formule si la cellule est
+      rééditée ou si le classeur est converti en CSV (CWE-1236). Passer la valeur par le sanitizer du
+      projet (safeCell) avant de l'écrire.
+    severity: WARNING
+    languages: [typescript]
+    metadata:
+      category: security
+      cwe: "CWE-1236: Improper Neutralization of Formula Elements in a CSV File"
+      owasp: "A03:2021 - Injection"
+      confidence: MEDIUM
+    mode: taint
+    options:
+      taint_assume_safe_numbers: true
+      taint_assume_safe_booleans: true
+    pattern-sources:
+      # Champs texte d'origine utilisateur (référentiel saisi par les gestionnaires, saisie freelance)
+      - patterns:
+          - pattern: $OBJ.$FIELD
+          - metavariable-regex:
+              metavariable: $FIELD
+              regex: ^(freelancerName|company|missionName|poNumber|managerName|validatedByName|name|comment|exceptionReason|reason|title|label|jobTitle|email)$
+    pattern-propagators:
+      - pattern: $ARR.push($X)
+        from: $X
+        to: $ARR
+    pattern-sanitizers:
+      - pattern: safeCell(...)
+      - pattern: excelSafe(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-inside: |
+              import $E from "exceljs";
+              ...
+          - pattern-either:
+              - pattern: $SHEET.addRow($V, ...)
+              - pattern: $SHEET.addRows($V, ...)
+              - pattern: $SHEET.insertRow($I, $V, ...)
+              - pattern: $CELL.value = $V
+          - focus-metavariable: $V

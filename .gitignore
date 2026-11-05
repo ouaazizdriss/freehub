@@ -50,3 +50,9 @@ next-env.d.ts
 # Playwright
 /test-results
 /playwright-report
+
+# rapports et caches des outils de sécurité
+/security/reports
+/security/zap/reports
+/security/.cache
+/security/zap/zap.yaml

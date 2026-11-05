@@ -1,0 +1,5 @@
+# Trivy : constats ignorés (faux positifs ou risques acceptés et documentés).
+# Une ligne par identifiant (CVE, GHSA, AVD-…), précédée d'un commentaire :
+#   raison, date, date de réexamen. Exemple :
+# # exceljs → archiver → minimatch : ReDoS sur des motifs fournis par le développeur uniquement (réexamen 2027-01)
+# CVE-2026-XXXXX

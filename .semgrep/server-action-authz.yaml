@@ -1,0 +1,91 @@
+rules:
+  - id: server-action-missing-authz
+    message: >-
+      Server Action sans contrôle d'autorisation. Une Server Action est un endpoint POST public :
+      proxy.ts ne prouve que l'existence d'un cookie de session, pas le rôle ni la propriété.
+      Appeler `await requireRole([...])` (ou `requireUser()`) de @/lib/auth/dal en tête de fonction.
+    severity: ERROR
+    languages: [typescript]
+    metadata:
+      category: security
+      cwe: "CWE-862: Missing Authorization"
+      owasp: "A01:2021 - Broken Access Control"
+      confidence: HIGH
+    patterns:
+      - pattern-either:
+          # Fichier « use server » : chaque export async est une action
+          - patterns:
+              - pattern-inside: |
+                  "use server";
+                  ...
+              - pattern-either:
+                  - pattern: export async function $F(...) { ... }
+                  - pattern: export const $F = async (...) => { ... };
+          # Action inline : directive en tête du corps
+          - pattern: |
+              async function $F(...) { "use server"; ... }
+      - pattern-not: |
+          export async function $F(...) { ... await requireRole(...); ... }
+      - pattern-not: |
+          export async function $F(...) { ... const $U = await requireRole(...); ... }
+      - pattern-not: |
+          export async function $F(...) { ... await requireUser(); ... }
+      - pattern-not: |
+          export async function $F(...) { ... const $U = await requireUser(); ... }
+      - pattern-not: |
+          async function $F(...) { ... await requireRole(...); ... }
+      - pattern-not: |
+          async function $F(...) { ... const $U = await requireRole(...); ... }
+      - pattern-not: |
+          async function $F(...) { ... await requireUser(); ... }
+      - pattern-not: |
+          async function $F(...) { ... const $U = await requireUser(); ... }
+      - pattern-not: |
+          export const $F = async (...) => { ... await requireRole(...); ... };
+      - pattern-not: |
+          export const $F = async (...) => { ... const $U = await requireRole(...); ... };
+      - pattern-not: |
+          export const $F = async (...) => { ... await requireUser(); ... };
+      - pattern-not: |
+          export const $F = async (...) => { ... const $U = await requireUser(); ... };
+
+  - id: server-action-db-before-authz
+    message: >-
+      Accès base de données avant le contrôle d'autorisation dans une Server Action.
+      `requireRole`/`requireUser` doit précéder tout appel Prisma.
+    severity: ERROR
+    languages: [typescript]
+    metadata:
+      category: security
+      cwe: "CWE-862: Missing Authorization"
+      owasp: "A01:2021 - Broken Access Control"
+      confidence: MEDIUM
+    patterns:
+      - pattern-inside: |
+          "use server";
+          ...
+      # Fonctions qui contrôlent l'autorisation, mais trop tard (l'absence totale relève de la règle précédente)
+      - pattern-either:
+          - pattern-inside: |
+              export async function $F(...) { ... const $U = await requireRole(...); ... }
+          - pattern-inside: |
+              export async function $F(...) { ... await requireRole(...); ... }
+          - pattern-inside: |
+              export async function $F(...) { ... const $U = await requireUser(); ... }
+          - pattern-inside: |
+              export async function $F(...) { ... await requireUser(); ... }
+      - pattern-either:
+          - pattern: db.$MODEL.$METHOD(...)
+          - pattern: db.$METHOD(...)
+      - pattern-not-inside: |
+          $U = await requireRole(...);
+          ...
+      - pattern-not-inside: |
+          await requireRole(...);
+          ...
+      - pattern-not-inside: |
+          $U = await requireUser();
+          ...
+      - pattern-not-inside: |
+          await requireUser();
+          ...

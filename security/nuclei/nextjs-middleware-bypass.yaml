@@ -1,0 +1,44 @@
+id: freelance-hub-proxy-bypass
+
+info:
+  name: Contournement du proxy Next.js (classe x-middleware-subrequest, CVE-2025-29927)
+  author: freelance-hub
+  severity: critical
+  description: |
+    Une page protégée ne doit jamais être servie sans session, même avec les en-têtes internes
+    de Next.js (x-middleware-subrequest et variantes). Attendu : redirection vers /login (307/302)
+    ou 401/403, jamais 200 avec le contenu de l'application.
+  tags: nextjs,nodejs,middleware,auth-bypass
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/cra"
+      - "{{BaseURL}}/validation"
+      - "{{BaseURL}}/freelances"
+      - "{{BaseURL}}/pilotage"
+    headers:
+      x-middleware-subrequest: "src/proxy:src/proxy:src/proxy:src/proxy:src/proxy"
+      x-middleware-prefetch: "1"
+    redirects: false
+    stop-at-first-match: true
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: word
+        part: body
+        words: ["Déconnexion", "Mes CRA", "Pilotage"]
+        condition: or
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/rgpd/export"
+      - "{{BaseURL}}/api/exports/monthly?month=2026-10"
+    headers:
+      x-middleware-subrequest: "middleware:middleware:middleware:middleware:middleware"
+      x-nextjs-data: "1"
+    redirects: false
+    matchers:
+      - type: status
+        status: [200]

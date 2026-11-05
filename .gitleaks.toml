@@ -1,0 +1,15 @@
+# Gitleaks : règles par défaut + liste d'autorisation réservée aux FAUX POSITIFS CONFIRMÉS.
+# Chaque entrée porte un commentaire : quoi, pourquoi ce n'est pas un secret, qui l'a vérifié.
+# Ne jamais y ajouter un vrai secret : le révoquer, puis le retirer de l'historique.
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Faux positifs confirmés"
+paths = [
+  # Client Prisma généré (hors dépôt, mais présent dans l'arbre de travail local).
+  '''src/generated/''',
+  # Lockfile npm : empreintes d'intégrité (sha512), pas des secrets.
+  '''package-lock\.json''',
+]

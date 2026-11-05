@@ -1,0 +1,27 @@
+rules:
+  - id: no-unsafe-raw-sql
+    message: >-
+      SQL brut non paramétré. Seuls les gabarits étiquetés sont autorisés :
+      tx.$queryRaw`... ${valeur} ...` / tx.$executeRaw`...` / Prisma.sql`...` (valeurs passées en
+      paramètres liés). Jamais $queryRawUnsafe / $executeRawUnsafe, Prisma.raw ni SQL concaténé.
+    severity: ERROR
+    languages: [typescript]
+    metadata:
+      category: security
+      cwe: "CWE-89: Improper Neutralization of Special Elements used in an SQL Command"
+      owasp: "A03:2021 - Injection"
+      confidence: HIGH
+    pattern-either:
+      - pattern: $DB.$queryRawUnsafe(...)
+      - pattern: $DB.$executeRawUnsafe(...)
+      - pattern: Prisma.raw(...)
+      # Appel en forme de fonction (et non de gabarit étiqueté) avec autre chose que Prisma.sql
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.$queryRaw($Q, ...)
+              - pattern: $DB.$executeRaw($Q, ...)
+          - pattern-not: $DB.$queryRaw(Prisma.sql`...`, ...)
+          - pattern-not: $DB.$executeRaw(Prisma.sql`...`, ...)
+          - pattern-not: $DB.$queryRaw(Prisma.join(...), ...)
+          - pattern-not: $DB.$queryRaw`...`
+          - pattern-not: $DB.$executeRaw`...`
