@@ -12,6 +12,8 @@ const securityHeaders = [
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
   // Aucune ressource (PDF, images, scripts) ne peut être chargée par une autre origine (SEC-13).
   { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
+  // Avec COOP + CORP : isolation inter-origines complète (toutes les ressources sont de même origine).
+  { key: "Cross-Origin-Embedder-Policy", value: "require-corp" },
   // HSTS : ignoré par les navigateurs en HTTP (local), actif derrière HTTPS.
   ...(isDev ? [] : [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" }]),
 ];

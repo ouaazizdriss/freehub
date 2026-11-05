@@ -17,6 +17,9 @@ describe("SEC-13 : isolation inter-origines", () => {
   it("Cross-Origin-Resource-Policy: same-origin sur toutes les réponses", async () => {
     expect(await headerValue("Cross-Origin-Resource-Policy")).toBe("same-origin");
   });
+  it("Cross-Origin-Embedder-Policy: require-corp (isolation inter-origines complète)", async () => {
+    expect(await headerValue("Cross-Origin-Embedder-Policy")).toBe("require-corp");
+  });
   it("Cross-Origin-Opener-Policy conservé", async () => {
     expect(await headerValue("Cross-Origin-Opener-Policy")).toBe("same-origin");
   });
