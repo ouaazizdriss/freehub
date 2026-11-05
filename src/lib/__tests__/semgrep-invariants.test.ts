@@ -39,4 +39,8 @@ describe.skipIf(!SEMGREP)("invariants Semgrep", () => {
   it("SEC-14 : l'action de déconnexion revérifie la session", () => {
     expect(findingsIn("src/components/shell/sidebar.tsx", "server-action-missing-authz")).toEqual([]);
   });
+
+  it("SEC-18 : le dépôt de signature valide son entrée avec Zod", () => {
+    expect(findingsIn("src/app/(app)/cra/signature-actions.ts", "server-action-input-not-validated")).toEqual([]);
+  });
 });

@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import sharp from "sharp";
+import { z } from "zod";
 import { requireRole } from "@/lib/auth/dal";
 import { db } from "@/lib/db";
 import { newKey, putFile } from "@/lib/storage";
@@ -10,6 +11,13 @@ import { limited } from "@/lib/rate-limit";
 export type SignatureResult = { ok: true } | { ok: false; message: string };
 
 const MAX_SIGNATURE_BYTES = 1024 * 1024;
+
+const SignatureInput = z.object({
+  signature: z
+    .instanceof(File, { error: "Choisissez une image." })
+    .refine((f) => f.size > 0, { error: "Choisissez une image." })
+    .refine((f) => f.size <= MAX_SIGNATURE_BYTES, { error: "Image trop lourde (1 Mo maximum)." }),
+});
 
 /**
  * Dépôt de la signature du freelance (PNG/JPG ≤ 1 Mo).
@@ -20,9 +28,9 @@ const MAX_SIGNATURE_BYTES = 1024 * 1024;
 export async function uploadSignature(formData: FormData): Promise<SignatureResult> {
   const user = await requireRole(["FREELANCE"]);
   if (await limited("signatureUpload", user.id)) return { ok: false, message: "Trop de dépôts : réessayez dans une heure." };
-  const file = formData.get("signature");
-  if (!(file instanceof File) || file.size === 0) return { ok: false, message: "Choisissez une image." };
-  if (file.size > MAX_SIGNATURE_BYTES) return { ok: false, message: "Image trop lourde (1 Mo maximum)." };
+  const parsed = SignatureInput.safeParse({ signature: formData.get("signature") });
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Choisissez une image." };
+  const file = parsed.data.signature;
 
   const input = Buffer.from(await file.arrayBuffer());
   let png: Buffer;
