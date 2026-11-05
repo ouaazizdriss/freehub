@@ -47,4 +47,8 @@ describe.skipIf(!SEMGREP)("invariants Semgrep", () => {
   it("SEC-05 : les exports Excel neutralisent les formules", () => {
     expect(findingsIn("src/lib/documents/xlsx.ts", "excel-formula-injection")).toEqual([]);
   });
+
+  it("aucun constat Semgrep non justifié dans src/", () => {
+    expect(findings.map((f) => `${f.rule} ${f.path}:${f.line}`)).toEqual([]);
+  });
 });
