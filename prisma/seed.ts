@@ -87,7 +87,10 @@ async function demoSignature(name: string): Promise<string> {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="520" height="160"><text x="20" y="105" font-family="URW Chancery L, Z003, cursive" font-style="italic" font-size="64" fill="#1A1A2E">${safe}</text><path d="M20 125 C 160 140, 320 110, 480 128" stroke="#1A1A2E" stroke-width="3" fill="none"/></svg>`;
   const key = `signatures/${randomUUID()}.png`;
   const file = path.resolve(process.env.STORAGE_DIR ?? "storage", key);
+  // Clé générée ci-dessus (randomUUID), jamais issue d'une saisie
+  // nosemgrep: fs-outside-storage-module
   await mkdir(path.dirname(file), { recursive: true });
+  // nosemgrep: fs-outside-storage-module
   await writeFile(file, await sharp(Buffer.from(svg)).png().toBuffer());
   return key;
 }
@@ -123,6 +126,7 @@ async function main() {
 
   // Remise à zéro : TRUNCATE (ne déclenche pas les triggers ligne à ligne qui verrouillent les CRA
   // soumis/validés — cf. migration lot6_lock_validated). Réservé aux bases de dev/test.
+  // nosemgrep: no-unsafe-raw-sql -- TRUNCATE constant, aucune donnée interpolée (base de démo uniquement)
   await db.$executeRawUnsafe(
     `TRUNCATE "AuditLog", "ReminderLog", "TimesheetDay", "Timesheet", "Contract", "PurchaseOrder", "Mission",
       "Signature", "FreelancerDocument", "Absence", "Freelancer", "User", "Holiday" RESTART IDENTITY CASCADE`,

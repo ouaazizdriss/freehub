@@ -161,6 +161,7 @@ async function main() {
   // Après validation en base ; un échec de suppression est rattrapé au prochain passage (fichiers orphelins).
   for (const key of [...filesToRemove, ...orphans]) {
     // Même contrôle que le stockage applicatif : aucune clé hors format ne sort du dossier.
+    // nosemgrep: fs-outside-storage-module -- clé validée par isStorageKey()
     if (isStorageKey(key)) await rm(path.join(STORAGE, key), { force: true });
   }
   console.log("Purge appliquée.");
@@ -180,8 +181,11 @@ async function orphanFiles(): Promise<string[]> {
   const orphans: string[] = [];
   for (const folder of ["signatures", "documents"]) {
     const dir = path.join(STORAGE, folder);
+    // Dossiers fixes sous la racine de stockage ; noms listés par readdir, pas saisis
+    // nosemgrep: fs-outside-storage-module
     for (const name of await readdir(dir).catch(() => [] as string[])) {
       const key = `${folder}/${name}`;
+      // nosemgrep: fs-outside-storage-module
       if (!referenced.has(key) && (await stat(path.join(dir, name))).mtimeMs < Date.now() - 86_400_000) orphans.push(key);
     }
   }
