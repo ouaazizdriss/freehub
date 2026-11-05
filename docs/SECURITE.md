@@ -239,6 +239,20 @@ Fichiers : `exceljs`
 - Aucun secret dans le dépôt, aucune variable NEXT_PUBLIC_ ; .env et stockage exclus de git ; seed et tests de bout en bout refusent toute base contenant des comptes réels.
 - Accessibilité vérifiée automatiquement (axe-core, WCAG 2.1 AA) sur chaque écran dans la suite de bout en bout.
 
+## Rotation des secrets
+
+Générer chaque nouveau secret avec `openssl rand -base64 33` et le stocker dans le coffre de secrets (jamais
+dans le dépôt). Chaque étape est un redéploiement.
+
+| Secret | Procédure | Effet |
+|---|---|---|
+| `AUTH_SECRET` (sessions) | 1. `AUTH_SECRET_PREVIOUS` ← ancien secret, `AUTH_SECRET` ← nouveau. 2. Après `SESSION_MAX_HOURS` (10 h), retirer `AUTH_SECRET_PREVIOUS`. | Aucune déconnexion ; les jetons existants restent lisibles jusqu'à leur expiration. |
+| `AUTH_CODE_SECRET` (codes d'authenticité) | `AUTH_CODE_SECRET_PREVIOUS` ← ancien secret (liste séparée par des virgules), `AUTH_CODE_SECRET` ← nouveau. **Conserver l'ancien** tant que des PDF émis avec lui doivent rester vérifiables (10 ans). | Les nouveaux CRA sont scellés avec le nouveau secret ; les anciens PDF restent « conformes ». |
+| `AUTH_CODE_SECRET` compromis | Rotation ci-dessus **sans** conserver l'ancien secret, puis rescellement des CRA soumis/validés (nouveaux codes) et information des destinataires : les PDF déjà émis ne sont plus vérifiables. | Un faussaire ne peut plus produire de code valide. |
+| `CRON_SECRET` | Mettre à jour le planificateur et l'application dans la même fenêtre. | Une relance quotidienne au plus est manquée (rattrapage `?date=`). |
+| `AUTH_MICROSOFT_ENTRA_ID_SECRET` | Créer un nouveau secret client dans Entra ID, déployer, puis supprimer l'ancien dans Entra ID. | Aucune interruption. |
+| Mots de passe PostgreSQL (`fh_app`, `fh_retention`) | `ALTER ROLE … PASSWORD …`, mise à jour de `DATABASE_URL`, redéploiement. | Bref refus de connexion pendant le redéploiement. |
+
 ## Recommandations (hors code)
 
 - **Avant mise en production** : Test d'intrusion externe sur l'environnement de recette ; configuration du tenant Entra (invités, claim xms_edov) revue avec l'équipe identité.

@@ -1,4 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { previousSecrets } from "@/lib/auth/secrets";
 
 /**
  * Code d'authenticité d'un CRA : CRA-<MMYY>-<PO>-<clé>.
@@ -68,4 +69,21 @@ export function authCodeSecret(): string {
   if (dedicated && dedicated === process.env.AUTH_SECRET?.trim())
     throw new Error("AUTH_CODE_SECRET doit être distinct de AUTH_SECRET");
   return secret;
+}
+
+/**
+ * Secrets acceptés à la vérification : le courant (qui scelle les nouveaux CRA) puis les anciens
+ * (AUTH_CODE_SECRET_PREVIOUS, séparés par des virgules). Les PDF émis avant une rotation restent
+ * vérifiables tant que l'ancien secret est conservé (SEC-19, procédure dans docs/SECURITE.md).
+ */
+export function authCodeSecrets(): string[] {
+  const current = authCodeSecret();
+  return [current, ...previousSecrets(process.env.AUTH_CODE_SECRET_PREVIOUS, current)];
+}
+
+/** Le code correspond-il au contenu, avec l'un des secrets acceptés ? (comparaisons à temps constant) */
+export function isAuthCodeValid(input: CodeInput, code: string, secrets: string[] = authCodeSecrets()): boolean {
+  let valid = false;
+  for (const secret of secrets) valid = sameCode(computeAuthCode(input, secret), code) || valid;
+  return valid;
 }

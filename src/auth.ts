@@ -4,6 +4,7 @@ import MicrosoftEntraID from "next-auth/providers/microsoft-entra-id";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { sessionCookieConfig } from "@/lib/auth/cookies";
+import { sessionSecrets } from "@/lib/auth/secrets";
 import { tenantFromIssuer, trustedIdentity } from "@/lib/auth/entra";
 import { sendMail } from "@/lib/notify";
 import { clientIp, limited } from "@/lib/rate-limit";
@@ -104,6 +105,8 @@ if (devLoginEnabled) {
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   providers,
+  // Rotation douce : le premier secret signe, les suivants (AUTH_SECRET_PREVIOUS) restent lisibles (SEC-19)
+  secret: sessionSecrets(),
   // Expiration après 2 h d'inactivité (jeton renouvelé toutes les 15 min d'activité), et au plus tard
   // SESSION_MAX_HOURS après le login (DAL) ; révocation immédiate par sessionVersion.
   session: { strategy: "jwt", maxAge: 2 * 60 * 60, updateAge: 15 * 60 },

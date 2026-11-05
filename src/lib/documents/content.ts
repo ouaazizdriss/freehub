@@ -7,7 +7,7 @@ import type { Prisma, TimesheetStatus } from "@/generated/prisma/client";
 import { DAY_SELECT, holidaysFor, toEditableDay } from "@/lib/queries/cra-editor";
 import { timesheetScope } from "@/lib/queries/validation";
 import { getFile } from "@/lib/storage";
-import { authCodeSecret, computeAuthCode, sameCode, sha256 } from "./auth-code";
+import { authCodeSecret, computeAuthCode, isAuthCodeValid, sha256, type CodeInput } from "./auth-code";
 
 const FROZEN: TimesheetStatus[] = ["SUBMITTED", "VALIDATED"];
 
@@ -193,13 +193,15 @@ export function canonicalContent(doc: TimesheetDocument): string {
   });
 }
 
-export function expectedAuthCode(doc: TimesheetDocument): { code: string; contentHash: string } {
+function codeInput(doc: TimesheetDocument): CodeInput {
   const contentHash = sha256(canonicalContent(doc));
-  const code = computeAuthCode(
-    { id: doc.id, status: doc.status, contentHash, poNumber: doc.poNumber, year: doc.year, month1: doc.month1 },
-    authCodeSecret(),
-  );
-  return { code, contentHash };
+  return { id: doc.id, status: doc.status, contentHash, poNumber: doc.poNumber, year: doc.year, month1: doc.month1 };
+}
+
+/** Code attendu avec le secret courant (scellement). */
+export function expectedAuthCode(doc: TimesheetDocument): { code: string; contentHash: string } {
+  const input = codeInput(doc);
+  return { code: computeAuthCode(input, authCodeSecret()), contentHash: input.contentHash };
 }
 
 /**
@@ -238,7 +240,7 @@ export async function verifyAuthCode(code: string) {
   const row = await db.timesheet.findUnique({ where: { authCode: code }, select: DOCUMENT_SELECT });
   if (row && FROZEN.includes(row.status)) {
     const doc = await toDocument(row);
-    return { kind: "current" as const, doc, intact: sameCode(expectedAuthCode(doc).code, code) };
+    return { kind: "current" as const, doc, intact: isAuthCodeValid(codeInput(doc), code) };
   }
   // PDF provisoire d'un CRA validé depuis : version remplacée, pas un faux.
   const superseded = await db.timesheet.findUnique({ where: { submittedCode: code }, select: DOCUMENT_SELECT });
