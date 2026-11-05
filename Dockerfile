@@ -25,7 +25,11 @@ ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
     STORAGE_DIR=/data/storage
-RUN mkdir -p /data/storage && chown -R node:node /data
+# npm, npx et corepack ne servent qu'au build : retirés de l'image d'exécution (CVE de leurs
+# dépendances embarquées, outils exploitables après une compromission — SEC-06).
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+           /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+    && mkdir -p /data/storage && chown -R node:node /data
 COPY --from=build --chown=root:root /app/package.json /app/next.config.ts /app/prisma.config.ts ./
 COPY --from=build --chown=root:root /app/node_modules ./node_modules
 COPY --from=build --chown=root:root /app/prisma ./prisma

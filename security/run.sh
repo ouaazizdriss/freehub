@@ -108,6 +108,8 @@ container_scan() {
   if [[ "${SKIP_IMAGE_BUILD:-}" != "1" ]]; then docker build -t "$APP_IMAGE" .; fi
   trivy_run image --ignorefile .trivyignore --format json --output "$REPORTS/trivy-image.json" "$APP_IMAGE"
   trivy_run image --ignorefile .trivyignore --severity HIGH,CRITICAL --exit-code 1 "$APP_IMAGE"
+  section "Tests de l'image ($APP_IMAGE)"
+  bash security/container-test.sh "$APP_IMAGE" npm
 }
 
 dast_scan() {
