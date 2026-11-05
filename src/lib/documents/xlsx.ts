@@ -2,6 +2,7 @@ import "server-only";
 import ExcelJS from "exceljs";
 import { isWeekend, weekdayMon0 } from "@/lib/domain/calendar";
 import type { TimesheetDocument } from "./content";
+import { safeCell } from "./safe-cell";
 
 /**
  * Exports Excel (.xlsx réel, cellules typées, format monétaire, en-têtes figés).
@@ -14,7 +15,8 @@ const WEEKDAYS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "
 const HEADER_FILL: ExcelJS.Fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE7F6EF" } };
 /** Format monétaire de la devise du contrat (EUR → €). */
 const money = (currency: string) => `#,##0.00 "${currency === "EUR" ? "€" : currency.replace(/[^A-Z]/g, "")}"`;
-// Pas de préfixe anti-formule : ExcelJS écrit les chaînes comme des cellules texte, jamais évaluées.
+// Toute chaîne saisie par un utilisateur passe par safeCell() (injection de formule à la réédition
+// ou à la conversion CSV, cf. SEC-05).
 
 function natureOf(doc: TimesheetDocument, date: string): string {
   const d = doc.days.find((x) => x.date === date);
@@ -42,13 +44,13 @@ function detailRows(doc: TimesheetDocument) {
     rows.push({
       date: new Date(`${date}T00:00:00Z`),
       weekday: WEEKDAYS[weekdayMon0(date)],
-      freelancer: doc.freelancerName,
+      freelancer: safeCell(doc.freelancerName),
       nature: natureOf(doc, date),
       days: d ? d.workHalfDays / 2 : 0,
       overtime: d && d.workHalfDays > 0 ? d.overtimeHours : 0,
       onCall: d?.onCall && d.absenceHalfDays < 2 ? "Oui" : "",
-      mission: doc.missionName,
-      po: doc.poNumber,
+      mission: safeCell(doc.missionName),
+      po: safeCell(doc.poNumber),
     });
   }
   return rows;
@@ -89,9 +91,9 @@ function addSummarySheet(book: ExcelJS.Workbook, docs: TimesheetDocument[]) {
   ];
   for (const doc of docs) {
     const row = sheet.addRow({
-      freelancer: doc.freelancerName,
-      mission: doc.missionName,
-      po: doc.poNumber,
+      freelancer: safeCell(doc.freelancerName),
+      mission: safeCell(doc.missionName),
+      po: safeCell(doc.poNumber),
       month: new Date(Date.UTC(doc.year, doc.month1 - 1, 1)),
       rate: doc.rates.dailyRateCents / 100,
       days: doc.totals.workHalfDays / 2,
@@ -99,8 +101,8 @@ function addSummarySheet(book: ExcelJS.Workbook, docs: TimesheetDocument[]) {
       onCall: doc.totals.onCall,
       amount: doc.totals.amountCents / 100,
       status: STATUS_LABELS[doc.status],
-      code: doc.authCode ?? "",
-      currency: doc.currency,
+      code: safeCell(doc.authCode ?? ""),
+      currency: safeCell(doc.currency),
     });
     row.getCell("rate").numFmt = money(doc.currency);
     row.getCell("amount").numFmt = money(doc.currency);

@@ -43,4 +43,8 @@ describe.skipIf(!SEMGREP)("invariants Semgrep", () => {
   it("SEC-18 : le dépôt de signature valide son entrée avec Zod", () => {
     expect(findingsIn("src/app/(app)/cra/signature-actions.ts", "server-action-input-not-validated")).toEqual([]);
   });
+
+  it("SEC-05 : les exports Excel neutralisent les formules", () => {
+    expect(findingsIn("src/lib/documents/xlsx.ts", "excel-formula-injection")).toEqual([]);
+  });
 });
