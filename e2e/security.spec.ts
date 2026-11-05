@@ -143,3 +143,22 @@ test.describe("Cron des relances", () => {
     expect((await request.get("/api/cron/reminders")).status()).toBe(405);
   });
 });
+
+test.describe("Sessions", () => {
+  test("SEC-08 : la déconnexion par l'endpoint Auth.js révoque aussi les copies du jeton", async ({ page, browser }) => {
+    await login(page, "Camille Rey");
+    const copied = await page.context().storageState();
+    // Témoin : la copie du jeton donne accès avant la déconnexion
+    const before = await browser.newContext({ storageState: copied });
+    expect(await status(before.request, "/api/rgpd/export")).toBe(200);
+    await before.close();
+
+    const { csrfToken } = (await (await page.request.get("/api/auth/csrf")).json()) as { csrfToken: string };
+    const out = await page.request.post("/api/auth/signout", { form: { csrfToken }, maxRedirects: 0 });
+    expect(out.status()).toBe(302);
+
+    const replay = await browser.newContext({ storageState: copied });
+    expect(await status(replay.request, "/api/rgpd/export")).not.toBe(200);
+    await replay.close();
+  });
+});

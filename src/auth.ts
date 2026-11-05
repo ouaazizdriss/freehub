@@ -109,7 +109,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   events: {
     async signOut(message) {
       const token = "token" in message ? message.token : null;
-      if (typeof token?.uid === "string") await securityEvent("LOGOUT", { actorId: token.uid });
+      if (typeof token?.uid !== "string") return;
+      // Révocation côté serveur : sans elle, une copie du jeton resterait valide jusqu'à expiration
+      // (l'endpoint POST /api/auth/signout ne fait qu'effacer le cookie du navigateur).
+      await db.user.updateMany({ where: { id: token.uid }, data: { sessionVersion: { increment: 1 } } });
+      await securityEvent("LOGOUT", { actorId: token.uid });
     },
   },
   pages: { signIn: "/login", error: "/login" },
