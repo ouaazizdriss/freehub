@@ -21,7 +21,19 @@ describe.skipIf(!SEMGREP)("invariants Semgrep", () => {
   beforeAll(() => {
     const out = execFileSync(
       SEMGREP!,
-      ["scan", "--config", ".semgrep", "--metrics=off", "--quiet", "--json", "--exclude", "src/generated", "--exclude", "*.test.ts", "src"],
+      [
+        "scan",
+        "--config",
+        ".semgrep",
+        "--metrics=off",
+        "--quiet",
+        "--json",
+        "--exclude",
+        "src/generated",
+        "--exclude",
+        "*.test.ts",
+        "src",
+      ],
       { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
     );
     const json = JSON.parse(out) as { results: { check_id: string; path: string; start: { line: number } }[] };

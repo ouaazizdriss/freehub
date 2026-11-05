@@ -32,7 +32,14 @@ describe("SEC-19 : rotation douce de AUTH_SECRET", () => {
 });
 
 describe("SEC-19 : rotation de AUTH_CODE_SECRET", () => {
-  const input = { id: "ts_1", status: "VALIDATED", contentHash: sha256("contenu"), poNumber: "PO-2026-0417", year: 2026, month1: 9 };
+  const input = {
+    id: "ts_1",
+    status: "VALIDATED",
+    contentHash: sha256("contenu"),
+    poNumber: "PO-2026-0417",
+    year: 2026,
+    month1: 9,
+  };
   const OLD_CODE_SECRET = "ancien-secret-des-codes-au-moins-32-caracteres";
   const NEW_CODE_SECRET = "nouveau-secret-des-codes-au-moins-32-caracteres";
 
