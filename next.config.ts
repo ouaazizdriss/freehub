@@ -36,6 +36,20 @@ const securityHeaders = [
   ...(isDev ? [] : [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" }]),
 ];
 
+/**
+ * Server Actions : Next.js refuse une action dont l'en-tête Origin diffère de l'hôte servi
+ * (X-Forwarded-Host, sinon Host) — protection CSRF. Derrière un proxy qui transmet son propre Host,
+ * l'hôte public doit être déclaré : on autorise exactement celui d'APP_URL, jamais de joker (SEC-17).
+ * Le proxy doit de préférence transmettre X-Forwarded-Host ; ne jamais désactiver ce contrôle.
+ */
+function publicHost(): string[] {
+  try {
+    return process.env.APP_URL ? [new URL(process.env.APP_URL).host] : [];
+  } catch {
+    return [];
+  }
+}
+
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
@@ -46,7 +60,7 @@ const nextConfig: NextConfig = {
   experimental: {
     // Pièces justificatives (≤ 4 Mo) et signature (≤ 1 Mo) + surcoût multipart ;
     // la taille réelle est revérifiée dans chaque action.
-    serverActions: { bodySizeLimit: "4.2mb" },
+    serverActions: { bodySizeLimit: "4.2mb", allowedOrigins: publicHost() },
   },
   // Bibliothèques Node lisant leurs propres fichiers (polices AFM, etc.) : non bundlées.
   serverExternalPackages: ["pdfkit", "exceljs", "bwip-js", "sharp", "nodemailer"],

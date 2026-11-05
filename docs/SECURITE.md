@@ -243,7 +243,7 @@ Fichiers : `exceljs`
 
 - **Avant mise en production** : Test d'intrusion externe sur l'environnement de recette ; configuration du tenant Entra (invités, claim xms_edov) revue avec l'équipe identité.
 - **Base de données** : Purge de rétention sous un rôle PostgreSQL dédié ; retirer TRUNCATE et la modification des fonctions au rôle applicatif.
-- **Réseau** : Reverse proxy / WAF avec limitation par IP en amont ; TLS 1.2+ ; AUTH_URL et AUTH_TRUST_HOST renseignés ; `TRUSTED_PROXY_HOPS` égal au nombre de proxys qui ajoutent l'adresse vue à `X-Forwarded-For` (l'application n'accepte pas de trafic direct, sinon l'IP serait falsifiable).
+- **Réseau** : Reverse proxy / WAF avec limitation par IP en amont ; TLS 1.2+ ; AUTH_URL et AUTH_TRUST_HOST renseignés ; `TRUSTED_PROXY_HOPS` égal au nombre de proxys qui ajoutent l'adresse vue à `X-Forwarded-For` (l'application n'accepte pas de trafic direct, sinon l'IP serait falsifiable) ; le proxy transmet l'hôte public dans `X-Forwarded-Host` (contrôle CSRF des Server Actions), et `APP_URL` est fourni au build comme à l'exécution (il alimente `serverActions.allowedOrigins`).
 - **CSP** : Passer à une CSP à nonce (script-src sans 'unsafe-inline') lorsque le coût du rendu dynamique est acceptable.
 - **Dépendances** : Activer Dependabot / npm audit en CI ; suivre exceljs (DEP-3) et eslint-config-next (DEP-2).
 - **Secrets** : Coffre-fort (Key Vault) pour AUTH_SECRET, AUTH_CODE_SECRET, CRON_SECRET et SMTP ; rotation documentée (la rotation d'AUTH_CODE_SECRET invalide les codes déjà émis : à planifier).

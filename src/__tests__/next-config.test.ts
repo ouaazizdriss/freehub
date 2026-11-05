@@ -21,3 +21,16 @@ describe("SEC-13 : isolation inter-origines", () => {
     expect(await headerValue("Cross-Origin-Opener-Policy")).toBe("same-origin");
   });
 });
+
+describe("SEC-17 : origines autorisées des Server Actions", () => {
+  it("l'hôte public (APP_URL) est autorisé, même si le proxy réécrit Host", async () => {
+    vi.stubEnv("APP_URL", "https://hub.example.com");
+    const config = await loadConfig();
+    expect(config.experimental?.serverActions?.allowedOrigins).toEqual(["hub.example.com"]);
+  });
+  it("aucun joker, aucune origine tierce ; liste vide sans APP_URL (même origine seulement)", async () => {
+    vi.stubEnv("APP_URL", "");
+    const config = await loadConfig();
+    expect(config.experimental?.serverActions?.allowedOrigins ?? []).toEqual([]);
+  });
+});
