@@ -1,6 +1,6 @@
 # Audit de sécurité — Freelance Hub
 
-- **Date** : 4 novembre 2026
+- **Date** : 4 novembre 2026 (audit) ; 5 novembre 2026 (corrections, voir « Statut des corrections »)
 - **Périmètre** : dépôt `freehub` (commit `c13edce`, plus l'outillage de sécurité non commité), image `freelance-hub:local`, instances locales (`next dev` sur :3000, image de production sur :3100).
 - **Méthode** : scanners (SAST, secrets, dépendances, conteneur, DAST), règles Semgrep propres au projet, revue manuelle du code par domaine, tests d'intégration ciblés.
 - **Hors périmètre** : environnement déployé (aucun à ce jour), tenant Entra ID réel, infrastructure de production (hébergeur, PostgreSQL managé, SMTP).
@@ -28,6 +28,71 @@ Aucune vulnérabilité critique ni élevée n'est exploitable dans le code appli
 - Uploads re-encodés ou contrôlés sur leurs premiers octets.
 - En-têtes de sécurité présents.
 - Aucun secret dans l'historique git.
+
+## Statut des corrections (phase 4, 5 novembre 2026)
+
+Les 19 constats sont **corrigés**. Chaque correctif fait l'objet d'un commit `security(<ID>): …` accompagné d'un
+test qui échouait avant et passe après (sauf mention). Vérification finale : `security:all` (code 0), 148 tests
+unitaires, 33 tests e2e, `tsc` et ESLint propres.
+
+| ID | Statut | Commit(s) | Test de non-régression |
+|---|---|---|---|
+| SEC-01 | Corrigé | `badff73`, `0cf7095` | `src/lib/__tests__/rate-limit.test.ts` ; règle Semgrep `forwarded-header-read-outside-client-ip` |
+| SEC-02 | Corrigé (déploiement : appliquer `prisma/roles.sql`) | `c739509` | e2e `SEC-02` (rôles `fh_app` / `fh_retention`) ; `src/__tests__/instrumentation.test.ts` |
+| SEC-03 | Corrigé (10 h, `SESSION_MAX_HOURS`) | `b111bcb` | `src/lib/auth/__tests__/dal.test.ts` |
+| SEC-04 | Corrigé | `f3d4f1a`, `1363167` | e2e `SEC-04` (nonce unique, pas de `'unsafe-inline'`, aucune violation) ; vérifié sur l'image de production |
+| SEC-05 | Corrigé | `0213ee3` | `src/lib/documents/__tests__/xlsx.test.ts` ; Semgrep `excel-formula-injection` |
+| SEC-06 | Corrigé | `5055603` | `security/container-test.sh` (contrôle `npm`) ; Trivy image : 0 HIGH/CRITICAL |
+| SEC-07 | Corrigé | `e2356b0` | `src/__tests__/dependencies.test.ts` ; OSV : 0 vulnérabilité ≥ 7 |
+| SEC-08 | Corrigé | `401b219` | e2e `SEC-08` (rejeu d'un cookie copié après déconnexion) |
+| SEC-09 | Corrigé | `e3cd167` | `src/lib/__tests__/semgrep-invariants.test.ts` |
+| SEC-10 | Corrigé (sessions de production fermées au déploiement) | `1e07fac` | `src/lib/auth/__tests__/cookies.test.ts` |
+| SEC-11 | Corrigé | `61bb3d2` | `src/__tests__/instrumentation.test.ts` |
+| SEC-12 | Corrigé (12 mois, à confirmer par le DPO) | `1e12eee` | e2e `SEC-12` (contenu de l'export ; purge en simulation) |
+| SEC-13 | Corrigé (CORP + COEP) | `a2f0a40`, `f38a477` | `src/__tests__/next-config.test.ts` ; ZAP 90004 disparu |
+| SEC-14 | Corrigé | `e1fbac9` | `semgrep-invariants.test.ts` |
+| SEC-15 | Corrigé | `369b8d5` | `container-test.sh` (contrôle `sourcemaps`) |
+| SEC-16 | Corrigé (984 → 221 Mo ; cible `ops` pour migrations et rétention) | `75407a7` | `container-test.sh` (contrôle `standalone` + import réel des bibliothèques natives) |
+| SEC-17 | Corrigé | `1dc66bd` | `next-config.test.ts` |
+| SEC-18 | Corrigé | `6041b51` | `semgrep-invariants.test.ts` |
+| SEC-19 | Corrigé (procédure dans `docs/SECURITE.md`) | `64fdfbd` | `src/lib/auth/__tests__/secret-rotation.test.ts` |
+
+Commits d'accompagnement : `2990a3a` et `9afdb5a` (faux positifs Semgrep annotés `nosemgrep` avec justification),
+`6c032e5` (zéro constat Semgrep non justifié dans `src/`), `2ac5d05` (stabilisation de la suite e2e : limite de
+connexion remise à zéro entre tests, brouillon choisi dynamiquement), `d29b8af` (seuil OSV local = CI), `5eb7451` (formatage).
+
+**Changements de comportement à connaître avant le déploiement**
+- **SEC-04** : Cache Components et le prérendu partiel sont désactivés ; toutes les pages sont rendues à la demande.
+- **SEC-03 / SEC-10** : les sessions en cours sont fermées au premier déploiement (nouveau nom de cookie, heure d'authentification exigée) ; réauthentification au plus tard toutes les 10 h.
+- **SEC-02** : l'application refuse de démarrer si son rôle PostgreSQL est superutilisateur ou propriétaire des tables. Appliquer `prisma/roles.sql` après `prisma migrate deploy`, connecter l'application en `fh_app` et la purge en `fh_retention`.
+- **SEC-11** : une base distante exige `sslmode=verify-full` (ou `require`) dans `DATABASE_URL`.
+- **SEC-01** : renseigner `TRUSTED_PROXY_HOPS` selon l'infrastructure (1 par défaut).
+- **SEC-17** : fournir `APP_URL` au build de l'image (`--build-arg APP_URL=…`).
+
+**Résultats des outils après corrections**
+
+| Outil | Avant | Après |
+|---|---|---|
+| Semgrep (registre + règles projet, 172 règles) | 15 constats (4 retenus) | 0 |
+| Tests des règles Semgrep | 18/18 | 19/19 (nouvelle règle `client-ip`) |
+| Gitleaks (historique) | 0 | 0 |
+| OSV-Scanner | uuid (7,5), minimatch (6,9) | minimatch (6,9, outillage ESLint, accepté) |
+| Trivy fs / config | 3 moyens / 0 | 0 / 0 |
+| Trivy image | 6 HIGH (npm) | 0 HIGH/CRITICAL |
+| Hadolint | 0 | 0 |
+| Tests de l'image | — | 6/6 |
+| ZAP baseline (dev) | 0 FAIL, 9 WARN | 0 FAIL, 8 WARN (90004 disparu ; 10055 = `'unsafe-eval'`/`ws:` de développement et `style-src 'unsafe-inline'`) |
+| ZAP authentifié | CSP + informatifs | Plan réussi ; uniquement 10055 (dev), 10202 (faux positif connu) et informatifs |
+| Nuclei (dont CVE-2025-29927) | 0 | 0 |
+| Socket | non exécuté (clé absente) | non exécuté (clé absente) |
+| CodeQL | non exécuté | s'exécutera au prochain push |
+
+**Reste ouvert / à surveiller**
+- `style-src 'unsafe-inline'` conservé (attributs `style` de React, non couverts par un nonce) : risque faible (pas d'exécution de script).
+- `minimatch` (GHSA-g3hv-75wg-m249, CVSS 6,9) dans l'outillage de développement, sans exposition à l'exécution.
+- next-auth est en version bêta (`5.0.0-beta.32`) : suivre ses avis de sécurité ; Next.js 16.4.5 est disponible (mise à jour recommandée, hors périmètre de ces corrections).
+- Durée de conservation des événements de sécurité (12 mois) à valider par le DPO.
+- Synchronisation des comptes désactivés dans Entra ID (Graph / SCIM) : la durée absolue de session borne le délai à 10 h, sans le supprimer.
 
 ## Tableau des constats
 
