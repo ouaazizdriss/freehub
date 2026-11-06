@@ -24,3 +24,16 @@ describe("SEC-07 : dépendances transitives vulnérables", () => {
     for (const v of versions) expect(atLeast(v, "11.1.1"), `uuid@${v}`).toBe(true);
   });
 });
+
+describe("Dépendances à jour de sécurité", () => {
+  it("minimatch hors de la plage vulnérable 7.0.0–11.0.0 (GHSA-g3hv-75wg-m249)", () => {
+    for (const v of installed("minimatch")) {
+      const vulnerable = atLeast(v, "7.0.0") && !atLeast(v, "11.0.1");
+      expect(vulnerable, `minimatch@${v}`).toBe(false);
+    }
+  });
+
+  it("next ≥ 16.4.5 (version corrective)", () => {
+    for (const v of installed("next")) expect(atLeast(v, "16.4.5"), `next@${v}`).toBe(true);
+  });
+});

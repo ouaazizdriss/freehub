@@ -97,8 +97,8 @@ local ; revue équivalente par un agent indépendant) : deux constats, corrigés
 
 **Reste ouvert / à surveiller**
 - `style-src 'unsafe-inline'` conservé (attributs `style` de React, non couverts par un nonce) : risque faible (pas d'exécution de script).
-- `minimatch` (GHSA-g3hv-75wg-m249, CVSS 6,9) dans l'outillage de développement, sans exposition à l'exécution.
-- next-auth est en version bêta (`5.0.0-beta.32`) : suivre ses avis de sécurité ; Next.js 16.4.5 est disponible (mise à jour recommandée, hors périmètre de ces corrections).
+- ~~`minimatch` (GHSA-g3hv-75wg-m249)~~ : corrigé — override ciblé `minimatch ^11.0.5` sous `@typescript-eslint/typescript-estree` ; OSV ne remonte plus aucune vulnérabilité (test `src/__tests__/dependencies.test.ts`).
+- next-auth est en version bêta (`5.0.0-beta.32`) : suivre ses avis de sécurité ; Next.js mis à jour en 16.4.5 (avec `eslint-config-next`) ; suite unitaire, e2e et tests d'image repassés.
 - Durée de conservation des événements de sécurité (12 mois) à valider par le DPO.
 - Synchronisation des comptes désactivés dans Entra ID (Graph / SCIM) : la durée absolue de session borne le délai à 10 h, sans le supprimer.
 

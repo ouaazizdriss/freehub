@@ -34,7 +34,7 @@
     "dotenv": "^18.0.9",
     "exceljs": "^4.4.0",
     "lucide-react": "^1.66.0",
-    "next": "16.4.4",
+    "next": "16.4.5",
     "next-auth": "^5.0.0-beta.32",
     "nodemailer": "^10.3.1",
     "pdfkit": "^0.20.2",
@@ -57,7 +57,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.4.4",
+    "eslint-config-next": "16.4.5",
     "prettier": "^3.9.10",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
@@ -70,6 +70,9 @@
   },
   "overrides": {
     "nodemailer": "$nodemailer",
-    "uuid": "^11.1.1"
+    "uuid": "^11.1.1",
+    "@typescript-eslint/typescript-estree": {
+      "minimatch": "^11.0.5"
+    }
   }
 }
