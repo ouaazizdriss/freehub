@@ -1,0 +1,30 @@
+// Vue de déploiement (cible proposée). Rendu : dot -Tpng -Gdpi=200 2.1-deploiement.dot -o 2.1-deploiement.png
+digraph deploiement {
+  graph [rankdir=LR, fontname="DejaVu Sans", fontsize=11, nodesep=0.35, ranksep=0.8, pad=0.3, bgcolor="white", compound=true];
+  node  [fontname="DejaVu Sans", fontsize=10, shape=box, style="rounded,filled", color="#9aa5b1", fillcolor="#f5f7fa", margin="0.15,0.08"];
+  edge  [fontname="DejaVu Sans", fontsize=8.5, color="#5f6b7a", fontcolor="#3e4c59"];
+
+  user [label="Poste / mobile\nnavigateur", fillcolor="#fde7f3", color="#d6338a"];
+  subgraph cluster_cloud {
+    label="Hébergeur et région : à décider (Q-04, Q-15)"; style="rounded,dashed"; color="#9aa5b1"; fontcolor="#5f6b7a";
+    lb [label="Frontal HTTPS\n(TLS, HSTS)"];
+    subgraph cluster_app {
+      label="Plateforme de conteneurs"; style="rounded"; color="#cbd2d9";
+      app1 [label="Instance applicative 1", fillcolor="#243b53", fontcolor="white", color="#243b53"];
+      app2 [label="Instance applicative 2\n(optionnelle)", style="rounded,dashed,filled"];
+      job [label="Tâche ponctuelle\nmigrations / purge"];
+    }
+    pg [label="PostgreSQL 16 managé\nsauvegarde continue (PITR)\nTLS, rôles séparés", shape=cylinder, fillcolor="#e6f0fa", color="#486581"];
+    blob [label="Stockage objet privé\nversionné", shape=folder];
+    vault [label="Coffre de secrets\n(AUTH_CODE_SECRET\net anciens, SMTP, OIDC)"];
+    mon [label="Supervision\n(métriques, journaux,\nalertes)"];
+  }
+  entra [label="Entra ID"]; smtp [label="SMTP"];
+
+  user -> lb [label="HTTPS"];
+  lb -> app1; lb -> app2 [style=dashed];
+  app1 -> pg [label="sslmode=verify-full\nfh_app"]; app2 -> pg [style=dashed];
+  job -> pg [label="propriétaire\nou fh_retention"];
+  app1 -> blob; app1 -> vault [style=dotted]; app1 -> mon [style=dotted];
+  app1 -> entra; app1 -> smtp;
+}

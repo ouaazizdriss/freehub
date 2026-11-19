@@ -1,0 +1,38 @@
+// Diagramme de contexte (C4 niveau 1) — Freelance Hub. Rendu : dot -Tpng -Gdpi=200 1.2-contexte.dot -o 1.2-contexte.png
+digraph contexte {
+  graph [rankdir=LR, fontname="DejaVu Sans", fontsize=11, nodesep=0.35, ranksep=1.0, pad=0.3, bgcolor="white"];
+  node  [fontname="DejaVu Sans", fontsize=10, shape=box, style="rounded,filled", color="#9aa5b1", fillcolor="#f5f7fa", margin="0.15,0.08"];
+  edge  [fontname="DejaVu Sans", fontsize=8.5, color="#5f6b7a", fontcolor="#3e4c59"];
+
+  subgraph cluster_users {
+    label="Utilisateurs"; style="rounded,dashed"; color="#cbd2d9"; fontcolor="#5f6b7a";
+    freelance [label="Freelance\n(saisit, signe, dépose\nses pièces)", fillcolor="#fde7f3", color="#d6338a"];
+    manager   [label="Manager\n(valide les CRA\nde ses missions)", fillcolor="#fde7f3", color="#d6338a"];
+    admin     [label="Admin / Achats\n(référentiel, contrôle)", fillcolor="#fde7f3", color="#d6338a"];
+    finance   [label="Finance\n(export mensuel,\nvérification)", fillcolor="#fde7f3", color="#d6338a"];
+  }
+  tiers [label="Tiers vérificateur\n(comptabilité, client)\nsans compte", fillcolor="#fff", style="rounded,dashed"];
+
+  hub [label="Freelance Hub\n\nCRA mensuel, validation,\nPDF scellé + code 128,\nréférentiel, absences, pilotage", shape=box, style="rounded,filled,bold", fillcolor="#243b53", fontcolor="white", color="#243b53", fontsize=11, margin="0.3,0.2"];
+
+  subgraph cluster_ext {
+    label="Systèmes voisins"; style="rounded,dashed"; color="#cbd2d9"; fontcolor="#5f6b7a";
+    entra   [label="Microsoft Entra ID\n(SSO, tenant unique)\nconstaté"];
+    smtp    [label="Serveur SMTP\nfournisseur à choisir"];
+    storage [label="Stockage de fichiers\nlocal aujourd'hui,\nS3 / Azure Blob à choisir"];
+    sched   [label="Planificateur\n(cron, Azure Logic App…)\nrelances, rétention"];
+    erp     [label="ERP / SIRH / compta\nhors périmètre actuel\n(échange par Excel)", style="rounded,dashed,filled", fillcolor="white"];
+  }
+
+  freelance -> hub [label="navigateur / mobile, HTTPS"];
+  manager   -> hub;
+  admin     -> hub;
+  finance   -> hub;
+  tiers     -> hub [label="vérifie un code imprimé\n(page publique)", style=dashed];
+
+  hub -> entra   [label="OpenID Connect"];
+  hub -> smtp    [label="e-mails (relances,\ndécisions)"];
+  hub -> storage [label="signatures, pièces"];
+  sched -> hub   [label="appel quotidien / mensuel"];
+  hub -> erp     [label="export .xlsx\n(manuel)", style=dashed];
+}

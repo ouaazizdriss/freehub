@@ -1,0 +1,29 @@
+// C4 niveau 2 — conteneurs, cible Spring Modulith. Rendu : dot -Tpng -Gdpi=200 2.1-conteneurs-cible.dot -o 2.1-conteneurs-cible.png
+digraph conteneurs_cible {
+  graph [rankdir=LR, fontname="DejaVu Sans", fontsize=11, nodesep=0.35, ranksep=0.9, pad=0.3, bgcolor="white"];
+  node  [fontname="DejaVu Sans", fontsize=10, shape=box, style="rounded,filled", color="#9aa5b1", fillcolor="#f5f7fa", margin="0.15,0.08"];
+  edge  [fontname="DejaVu Sans", fontsize=8.5, color="#5f6b7a", fontcolor="#3e4c59"];
+
+  users [label="Utilisateurs\n(Freelance, Manager,\nAdmin / Achats, Finance)", fillcolor="#fde7f3", color="#d6338a"];
+  tiers [label="Tiers vérificateur", style="rounded,dashed", fillcolor="white"];
+
+  subgraph cluster_hub {
+    label="Freelance Hub (cible, Proposé — ADR-0009)"; style="rounded"; color="#243b53"; fontcolor="#243b53";
+    spa [label="Application web (SPA)\nReact + TypeScript,\ntypes générés depuis OpenAPI"];
+    api [label="Backend Spring Boot 4.1\nSpring Modulith 2.1, Java 21+\n13 modules, API REST /api/{module},\n@Scheduled + ShedLock", fillcolor="#243b53", fontcolor="white", color="#243b53"];
+    migrate [label="Même image, profil « migrate »\nFlyway (rôle propriétaire)"];
+    db [label="PostgreSQL 16\nschéma inchangé + event_publication\n(registre des événements)", shape=cylinder, fillcolor="#e6f0fa", color="#486581"];
+    files [label="Stockage objet\n(S3 / Azure Blob — à décider)", shape=folder];
+  }
+  entra [label="Microsoft Entra ID"];
+  smtp  [label="SMTP"];
+
+  users -> spa [label="HTTPS"];
+  spa -> api [label="JSON / HTTPS\nsession (cookie)"];
+  tiers -> api [label="GET /api/verify/{code}", style=dashed];
+  api -> db [label="JPA (écritures), JdbcClient (lectures)\nrôle fh_app"];
+  migrate -> db [label="DDL"];
+  api -> files;
+  api -> entra [label="oauth2Login (OIDC)"];
+  api -> smtp [label="après commit,\nreprise via registre"];
+}

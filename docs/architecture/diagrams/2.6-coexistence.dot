@@ -1,0 +1,36 @@
+// Coexistence pendant la migration (option recommandée F1 + S2). Rendu : dot -Tpng -Gdpi=200 2.6-coexistence.dot -o 2.6-coexistence.png
+digraph coexistence {
+  graph [rankdir=TB, fontname="DejaVu Sans", fontsize=11, nodesep=0.5, ranksep=0.55, pad=0.3];
+  node  [fontname="DejaVu Sans", fontsize=10, shape=box, style="rounded,filled", color="#9aa5b1", fillcolor="#f5f7fa", margin="0.15,0.08"];
+  edge  [fontname="DejaVu Sans", fontsize=8.5, color="#5f6b7a", fontcolor="#3e4c59"];
+
+  browser [label="Navigateur\n(freelance, manager,\nadmin, finance)", fillcolor="#fde7f3", color="#d6338a"];
+  entra   [label="Microsoft Entra ID"];
+
+  subgraph cluster_next {
+    label="Next.js (conservé : interface + intermédiaire)"; style="rounded"; color="#9aa5b1"; fontcolor="#3e4c59";
+    ui      [label="Pages et composants\n(inchangés)"];
+    actions [label="Server Actions /\nroute handlers"];
+    flags   [label="Aiguillage par module\nBACKEND_<MODULE> = local | spring", shape=diamond, fillcolor="#fff4d6", color="#c08a00", margin="0.05,0.05"];
+    prisma  [label="Accès direct Prisma\n(modules pas encore migrés)"];
+  }
+
+  subgraph cluster_spring {
+    label="Backend Spring Modulith"; style="rounded"; color="#243b53"; fontcolor="#243b53";
+    api   [label="API REST par module\n(ressource protégée :\njeton Entra vérifié)", fillcolor="#243b53", fontcolor="white", color="#243b53"];
+    jobs  [label="Tâches planifiées\n(relances, purge)\nune fois le module migré"];
+  }
+
+  db [label="PostgreSQL 16\nschéma unique, triggers de verrouillage,\nrôles fh_app / fh_retention", shape=cylinder, fillcolor="#e3f4e8", color="#1e6b3a"];
+
+  browser -> ui [label="HTTPS, cookie de session Next.js"];
+  ui -> actions;
+  actions -> flags;
+  flags -> prisma [label="local"];
+  flags -> api [label="spring : HTTP +\njeton porteur de l'utilisateur"];
+  prisma -> db;
+  api -> db [label="JPA / JdbcClient"];
+  jobs -> db;
+  ui -> entra [label="connexion OIDC\n(jeton pour l'API)", style=dashed];
+  api -> entra [label="clés de signature\n(JWKS)", style=dashed];
+}

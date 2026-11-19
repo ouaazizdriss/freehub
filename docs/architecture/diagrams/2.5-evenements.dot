@@ -1,0 +1,41 @@
+// Catalogue des événements — Freelance Hub (document 2.5). Rendu : dot -Tpng -Gdpi=170 2.5-evenements.dot -o 2.5-evenements.png
+digraph evenements {
+  graph [rankdir=LR, fontname="DejaVu Sans", fontsize=10, nodesep=0.06, ranksep=1.6, pad=0.25, bgcolor="white", newrank=true];
+  node  [fontname="DejaVu Sans", fontsize=9, shape=box, style="rounded,filled", margin="0.08,0.02", height=0.28];
+  edge  [color="#7b8794", arrowsize=0.6];
+
+  // Émetteurs
+  node [fillcolor="#243b53", fontcolor="white", color="#243b53"];
+  identity; referential; compliance; absence; timesheet; documents;
+
+  // Événements du blueprint
+  node [fillcolor="#f5f7fa", fontcolor="#1f2933", color="#9aa5b1"];
+  LoginSucceeded; LoginRefused; AccessDenied;
+  FreelancerCreated; FreelancerDeactivated; ContractChanged;
+  DocumentUploaded; SignatureReplaced;
+  AbsenceDeclared; AbsenceCancelled;
+  TimesheetSubmitted; TimesheetValidated; TimesheetRejected;
+  DocumentDownloaded;
+  // Événements complémentaires proposés (absents du blueprint)
+  node [fillcolor="white", style="rounded,dashed,filled", color="#c47f00", fontcolor="#8a5a00"];
+  AccountLinked [label="AccountLinked (proposé)"]; LoggedOut [label="LoggedOut (proposé)"];
+  FreelancerReactivated [label="FreelancerReactivated (proposé)"]; ReferentialChanged [label="ReferentialChanged (proposé)"];
+  TimesheetCreated [label="TimesheetCreated (proposé)"];
+
+  // Écouteurs
+  node [style="rounded,filled", fillcolor="#e3f4e8", color="#1e6b3a", fontcolor="#1e6b3a", fontsize=10];
+  audit [label="audit\n@EventListener synchrone\ndans la transaction de l'émetteur"];
+  node [fillcolor="#fdf1d8", color="#8a5a00", fontcolor="#8a5a00"];
+  notification [label="notification\n@ApplicationModuleListener\naprès commit, registre JDBC"];
+
+  identity -> {LoginSucceeded LoginRefused AccessDenied AccountLinked LoggedOut};
+  referential -> {FreelancerCreated FreelancerDeactivated FreelancerReactivated ContractChanged ReferentialChanged};
+  compliance -> {DocumentUploaded SignatureReplaced};
+  absence -> {AbsenceDeclared AbsenceCancelled};
+  timesheet -> {TimesheetCreated TimesheetSubmitted TimesheetValidated TimesheetRejected};
+  documents -> DocumentDownloaded;
+
+  {LoginSucceeded LoginRefused AccessDenied AccountLinked LoggedOut FreelancerCreated FreelancerDeactivated FreelancerReactivated ContractChanged ReferentialChanged DocumentUploaded SignatureReplaced AbsenceDeclared AbsenceCancelled TimesheetCreated TimesheetSubmitted TimesheetValidated TimesheetRejected DocumentDownloaded} -> audit [color="#1e6b3a"];
+  {TimesheetSubmitted TimesheetValidated TimesheetRejected} -> notification [color="#c47f00", penwidth=1.4];
+  {AbsenceDeclared AbsenceCancelled AccountLinked} -> notification [color="#c47f00", style=dashed, penwidth=1.4];
+}
