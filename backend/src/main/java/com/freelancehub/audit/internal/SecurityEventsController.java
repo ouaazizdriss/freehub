@@ -17,8 +17,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Canal service (ADR-0030) : événements de sécurité détectés par Next.js avant tout appel à Spring (refus du DAL,
- * requête intersite bloquée, appel du cron sans secret, refus de connexion que Spring n'a pas vu, déconnexion non
- * enregistrée). Écrit la même ligne {@code AuditLog} que {@code securityEvent()} de Next.js.
+ * requête intersite bloquée, refus de connexion que Spring n'a pas vu, déconnexion non enregistrée ;
+ * {@code CRON_UNAUTHORIZED} reste admis, bien que la route cron de Next.js ait disparu en E8b). Écrit la même ligne
+ * {@code AuditLog} que {@code securityEvent()} de Next.js.
  * <p>
  * Entrée bornée : liste fermée d'actions, clés admises par action (charges de Next.js), valeurs plates (chaîne, booléen,
  * nul, liste courte de chaînes courtes), e-mail obligatoirement masqué. Les messages d'erreur ne citent jamais l'entrée.

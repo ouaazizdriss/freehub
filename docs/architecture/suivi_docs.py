@@ -1,6 +1,6 @@
 import sys
 
-EDITION = "11 novembre 2026"  # date de cette édition du suivi
+EDITION = "27 novembre 2026"  # date de cette édition du suivi
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle
@@ -48,6 +48,7 @@ SECTIONS = [
         ("Contrats d'API", "OpenAPI des endpoints, formats d'erreur, versionnement", "Absent", "Prévu par D12 (springdoc)", "P2"),
         ("Catalogue des événements", "Événements entre modules : charge utile, émetteur, écouteurs, garanties de livraison", "Partiel", "Esquissé dans le blueprint", "P2"),
         ("Plan de migration Next.js vers Spring Modulith", "Étapes, critères de parité, bascule et retour arrière, coexistence sur la même base", "Partiel", "Gantt et risques dans le blueprint ; bascule et retour arrière manquants", "P1"),
+        ("Modèle C4 détaillé", "Contexte, conteneurs, composants, code du scellement, vues dynamiques et de déploiement, généré depuis un modèle unique (Structurizr DSL)", "Absent", "Ajouté au plan le 19 nov. 2026 ; complète le document 2.1", "P2"),
     ]),
     ("3. Sécurité et conformité", [
         ("Modèle de menaces (STRIDE)", "Actifs, frontières de confiance, menaces, contre-mesures", "Partiel", "Implicite dans security/AUDIT_REPORT.md (SEC-01 à SEC-19)", "P2"),
@@ -76,15 +77,16 @@ SECTIONS = [
 
 # Avancement : "à faire" (défaut), "en cours" ou "revu", avec le fichier produit.
 PROGRESS = {
-    "1.1": ("en cours", "docs/architecture/1.1-exigences-non-fonctionnelles.md + .pdf (v0.1, brouillon)"),
-    "1.2": ("en cours", "docs/architecture/1.2-contexte-et-contraintes.md + .pdf (v0.1, questionnaire à compléter)"),
-    "1.3": ("en cours", "docs/architecture/1.3-glossaire.md + .pdf (v0.1, brouillon)"),
-    "2.1": ("en cours", "docs/architecture/2.1-architecture-logicielle.md + .pdf (v0.1)"),
-    "2.2": ("en cours", "docs/architecture/2.2-registre-adr.md + adr/0001–0025 + PDF combiné (v0.1)"),
-    "2.3": ("en cours", "docs/architecture/2.3-modele-de-donnees.md + .pdf (v0.1)"),
-    "2.4": ("en cours", "docs/architecture/2.4-contrats-api.md + .pdf (v0.1)"),
-    "2.5": ("en cours", "docs/architecture/2.5-catalogue-evenements.md + .pdf (v0.1)"),
-    "2.6": ("en cours", "docs/architecture/2.6-plan-migration.md + .pdf (v0.1)"),
+    "1.1": ("en cours", "docs/architecture/1.1-exigences-non-fonctionnelles.md + .pdf (v0.3, brouillon : branche et production distinguées)"),
+    "1.2": ("en cours", "docs/architecture/1.2-contexte-et-contraintes.md + .pdf (v0.3, questionnaire Q-11 à Q-19 à compléter)"),
+    "1.3": ("en cours", "docs/architecture/1.3-glossaire.md + .pdf (v0.2, à valider par le métier)"),
+    "2.1": ("en cours", "docs/architecture/2.1-architecture-logicielle.md + .pdf (v0.4, état après E8 et corrections de l'audit E8)"),
+    "2.2": ("en cours", "docs/architecture/2.2-registre-adr.md + adr/0001–0032 + PDF combiné (v0.6, 32 ADR)"),
+    "2.3": ("en cours", "docs/architecture/2.3-modele-de-donnees.md + .pdf (v0.4, Q-25 et Q-26 closes ; V16 et V17)"),
+    "2.4": ("en cours", "docs/architecture/2.4-contrats-api.md + .pdf (v0.4, statuts relevés dans les contrôleurs ; API-SEC-12 à 14)"),
+    "2.5": ("en cours", "docs/architecture/2.5-catalogue-evenements.md + .pdf (v0.3, événements du code)"),
+    "2.6": ("en cours", "docs/architecture/2.6-plan-migration.md + .pdf (v0.7, E0 à E8 faites sur la branche, audit E8 fait et corrigé ; mise en production : Q-38)"),
+    "2.7": ("en cours", "docs/architecture/2.7-modele-c4.md + .pdf (v2.1), c4/model.py, c4/workspace.dsl"),
 }
 
 PRIORITIES = [

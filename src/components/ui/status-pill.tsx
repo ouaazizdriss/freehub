@@ -1,4 +1,4 @@
-import type { TimesheetStatus } from "@/generated/prisma/enums";
+import type { TimesheetStatus } from "@/lib/domain/enums";
 
 const STYLES: Record<TimesheetStatus, { label: string; className: string }> = {
   DRAFT: { label: "Brouillon", className: "bg-warning-bg text-warning" },

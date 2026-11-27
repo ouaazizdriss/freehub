@@ -1,7 +1,13 @@
-import { execSync } from "node:child_process";
-import { springEnabled, startSpring, stopSpring } from "./spring";
+import { execFileSync } from "node:child_process";
+import { migrate, startSpring, stopSpring } from "./spring";
 
-/** Réinitialise la base de test avec les données de démonstration (seed idempotent). */
+/**
+ * Prépare la base de test puis démarre le backend Spring (seul backend) :
+ * 1. migrations Flyway par le jar du backend (profil migrate) ;
+ * 2. données de démonstration (seed idempotent, node-postgres) ;
+ * 3. backend Spring sur la même base, arrêté en fin de suite.
+ * Le serveur Next.js ne reçoit aucune URL de base (playwright.config.ts).
+ */
 export default async function globalSetup() {
   const url = process.env.E2E_DATABASE_URL;
   if (!url) throw new Error("E2E_DATABASE_URL est obligatoire (base dédiée aux tests, réinitialisée à chaque exécution).");
@@ -10,10 +16,8 @@ export default async function globalSetup() {
   if (!/(_e2e|_test)$/.test(name)) {
     throw new Error(`Refus : la base « ${name} » ne se termine pas par _e2e ou _test. Utilisez une base dédiée aux tests.`);
   }
-  execSync("npx prisma migrate deploy && npx prisma db seed", { stdio: "inherit", env: { ...process.env, DATABASE_URL: url } });
-  // Parité Spring (plan 2.6) : backend démarré sur la même base, arrêté en fin de suite.
-  if (springEnabled()) {
-    await startSpring(url);
-    return () => stopSpring();
-  }
+  migrate(url);
+  execFileSync("npx", ["tsx", "scripts/seed.ts"], { stdio: "inherit", env: { ...process.env, DATABASE_URL: url } });
+  await startSpring(url);
+  return () => stopSpring();
 }

@@ -21,19 +21,7 @@ describe.skipIf(!SEMGREP)("invariants Semgrep", () => {
   beforeAll(() => {
     const out = execFileSync(
       SEMGREP!,
-      [
-        "scan",
-        "--config",
-        ".semgrep",
-        "--metrics=off",
-        "--quiet",
-        "--json",
-        "--exclude",
-        "src/generated",
-        "--exclude",
-        "*.test.ts",
-        "src",
-      ],
+      ["scan", "--config", ".semgrep", "--metrics=off", "--quiet", "--json", "--exclude", "*.test.ts", "src"],
       { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
     );
     const json = JSON.parse(out) as { results: { check_id: string; path: string; start: { line: number } }[] };
@@ -44,20 +32,12 @@ describe.skipIf(!SEMGREP)("invariants Semgrep", () => {
     expect(findings.filter((f) => /^src\/app\/(login|verify)\//.test(f.path))).toEqual([]);
   });
 
-  it("SEC-09 : le code d'authenticité est comparé en temps constant", () => {
-    expect(findingsIn("src/lib/documents/content.ts", "timing-unsafe-secret-comparison")).toEqual([]);
-  });
-
   it("SEC-14 : l'action de déconnexion revérifie la session", () => {
     expect(findingsIn("src/components/shell/sidebar.tsx", "server-action-missing-authz")).toEqual([]);
   });
 
   it("SEC-18 : le dépôt de signature valide son entrée avec Zod", () => {
     expect(findingsIn("src/app/(app)/cra/signature-actions.ts", "server-action-input-not-validated")).toEqual([]);
-  });
-
-  it("SEC-05 : les exports Excel neutralisent les formules", () => {
-    expect(findingsIn("src/lib/documents/xlsx.ts", "excel-formula-injection")).toEqual([]);
   });
 
   it("aucun constat Semgrep non justifié dans src/", () => {

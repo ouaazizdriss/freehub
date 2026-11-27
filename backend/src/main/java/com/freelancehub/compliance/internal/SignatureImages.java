@@ -11,16 +11,30 @@ import java.util.Iterator;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
+import javax.imageio.stream.MemoryCacheImageInputStream;
 
 /**
  * Réencodage d'une signature (équivalent de sharp dans {@code signature-actions.ts}) : format vérifié sur le
  * contenu (PNG ou JPEG), image décodée puis réécrite en PNG (métadonnées et contenu parasite supprimés), marges
  * uniformes rognées (seuil 25), réduite pour tenir dans 600 × 240 sans agrandissement.
  * Écart : l'orientation EXIF des JPEG n'est pas appliquée (sharp {@code rotate()}).
+ * <p>
+ * Mémoire bornée (E8-SEC-05) : dimensions lues dans l'en-tête et refusées au-delà de {@link #MAX_PIXELS} avant tout
+ * décodage ; pas de copie pleine taille de l'image décodée (rognage sur l'image décodée elle-même, seule l'image réduite
+ * est copiée) ; flux lu en mémoire, sans fichier temporaire. La concurrence est bornée par l'appelant ({@link ImageSlots}).
  */
 final class SignatureImages {
 
-    static final long MAX_PIXELS = 16_000_000L;
+    /** Cadre de la signature réencodée : elle est affichée dans l'écran de saisie (76 px) et imprimée à ~227 × 74 pt. */
+    static final int MAX_WIDTH = 600;
+    static final int MAX_HEIGHT = 240;
+    /**
+     * Budget de pixels, lu dans l'en-tête avant tout décodage : 4 Mpx. Rapporté à l'usage réel, une signature réduite à
+     * 600 × 240 (0,14 Mpx), il laisse une marge de plus de 25 fois pour une photo ou un scan grossièrement recadré dont les
+     * marges sont rognées (2 000 × 2 000, 2 560 × 1 560…) et borne l'image décodée à 16 Mo (32 Mo en RGBA 16 bits).
+     * L'ancienne limite (16 Mpx) laissait un PNG uni de 69 Ko occuper plus de 100 Mo de tas.
+     */
+    static final long MAX_PIXELS = 4_000_000L;
     private static final int THRESHOLD = 25;
 
     private SignatureImages() {}
@@ -35,28 +49,8 @@ final class SignatureImages {
 
     static byte[] normalize(byte[] input) {
         if (!isPng(input) && !isJpeg(input)) throw new ApiException.Validation("Format accepté : PNG ou JPG.");
-        BufferedImage image;
-        try (ImageInputStream in = ImageIO.createImageInputStream(new ByteArrayInputStream(input))) {
-            Iterator<ImageReader> readers = ImageIO.getImageReaders(in);
-            if (!readers.hasNext()) throw illegible();
-            ImageReader reader = readers.next();
-            try {
-                reader.setInput(in, true, true);
-                if ((long) reader.getWidth(0) * reader.getHeight(0) > MAX_PIXELS) throw illegible();
-                image = reader.read(0);
-            } finally {
-                reader.dispose();
-            }
-        } catch (IOException | RuntimeException e) {
-            if (e instanceof ApiException a) throw a;
-            throw illegible();
-        }
-        BufferedImage argb = new BufferedImage(image.getWidth(), image.getHeight(), BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = argb.createGraphics();
-        g.drawImage(image, 0, 0, null);
-        g.dispose();
-        BufferedImage trimmed = trim(argb);
-        BufferedImage resized = fitInside(trimmed, 600, 240);
+        BufferedImage image = decode(input);
+        BufferedImage resized = fitInside(trim(image), MAX_WIDTH, MAX_HEIGHT);
         try {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             ImageIO.write(resized, "png", out);
@@ -66,17 +60,48 @@ final class SignatureImages {
         }
     }
 
+    /** Dimensions lues dans l'en-tête (IHDR, SOF), refusées au-delà du budget, puis seulement décodage de l'image. */
+    private static BufferedImage decode(byte[] input) {
+        try (ImageInputStream in = new MemoryCacheImageInputStream(new ByteArrayInputStream(input))) {
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(in);
+            if (!readers.hasNext()) throw illegible();
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(in, true, true);
+                long width = reader.getWidth(0), height = reader.getHeight(0);
+                if (width <= 0 || height <= 0) throw illegible();
+                if (width * height > MAX_PIXELS) throw tooLarge();
+                return reader.read(0);
+            } finally {
+                reader.dispose();
+            }
+        } catch (IOException | RuntimeException e) {
+            if (e instanceof ApiException a) throw a;
+            throw illegible();
+        }
+    }
+
     private static ApiException illegible() {
         return new ApiException.Validation("Image illisible. Utilisez un PNG ou un JPG.");
     }
 
-    /** Rogne les bords proches de la couleur du coin supérieur gauche. */
+    private static ApiException tooLarge() {
+        return new ApiException.Validation("Image trop grande (4 mégapixels au plus) : recadrez la signature.");
+    }
+
+    /**
+     * Rogne les bords proches de la couleur du coin supérieur gauche. Lecture ligne par ligne, convertie en ARGB par le
+     * modèle de couleurs de l'image : aucune copie de l'image ; le résultat est une vue (sous-image) de l'original.
+     */
     static BufferedImage trim(BufferedImage img) {
+        int width = img.getWidth(), height = img.getHeight();
         int bg = img.getRGB(0, 0);
-        int minX = img.getWidth(), minY = img.getHeight(), maxX = -1, maxY = -1;
-        for (int y = 0; y < img.getHeight(); y++) {
-            for (int x = 0; x < img.getWidth(); x++) {
-                if (differs(img.getRGB(x, y), bg)) {
+        int minX = width, minY = height, maxX = -1, maxY = -1;
+        int[] row = new int[width];
+        for (int y = 0; y < height; y++) {
+            img.getRGB(0, y, width, 1, row, 0, width);
+            for (int x = 0; x < width; x++) {
+                if (differs(row[x], bg)) {
                     if (x < minX) minX = x;
                     if (x > maxX) maxX = x;
                     if (y < minY) minY = y;
@@ -95,6 +120,7 @@ final class SignatureImages {
         return false;
     }
 
+    /** Seule copie de l'image : la version réduite (au plus 600 × 240 en ARGB), dessinée depuis l'image décodée. */
     static BufferedImage fitInside(BufferedImage img, int maxW, int maxH) {
         double scale = Math.min(1.0, Math.min((double) maxW / img.getWidth(), (double) maxH / img.getHeight()));
         int w = Math.max(1, (int) Math.round(img.getWidth() * scale));

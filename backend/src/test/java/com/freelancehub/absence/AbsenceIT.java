@@ -36,7 +36,7 @@ class AbsenceIT extends ApiTest {
                 .andReturn().getResponse().getContentAsString();
         String id = JsonPath.read(res, "$.id");
         assertThat(fx.audits("Absence", id, "DECLARE")).isEqualTo(1);
-        // Module notification non basculé (défaut) : aucune écoute Spring, Next.js envoie l'e-mail (un seul expéditeur).
+        // Écouteurs de notification coupés dans les tests (application.yml de test) : aucune publication enregistrée.
         assertThat(jdbc.sql("SELECT count(*) FROM event_publication").query(Integer.class).single()).isZero();
 
         mvc.perform(json(user, post("/api/absences"), body("SICK", today.plusDays(12), today.plusDays(14))))
@@ -65,5 +65,15 @@ class AbsenceIT extends ApiTest {
                 .andExpect(jsonPath("$.detail").value("Absence introuvable."));
         mvc.perform(as(user, delete("/api/absences/" + id))).andExpect(status().isOk());
         assertThat(fx.audits("Absence", id, "CANCEL")).isEqualTo(1);
+    }
+
+    /** E8-SEC-13 : même contrôle strict du mois que le calendrier (400 plutôt qu'une erreur SQL). */
+    @Test
+    void board_refuses_out_of_range_months() throws Exception {
+        String manager = userWith(Role.MANAGER, "Salma");
+        for (String month : new String[] {"+999999999-12", "2031-13", "31-01"}) {
+            mvc.perform(as(manager, get("/api/absences/board").param("month", month))).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value("Mois invalide (AAAA-MM)."));
+        }
     }
 }

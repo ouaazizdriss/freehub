@@ -20,7 +20,7 @@ digraph contexte {
     entra   [label="Microsoft Entra ID\n(SSO, tenant unique)\nconstaté"];
     smtp    [label="Serveur SMTP\nfournisseur à choisir"];
     storage [label="Stockage de fichiers\nlocal aujourd'hui,\nS3 / Azure Blob à choisir"];
-    sched   [label="Planificateur\n(cron, Azure Logic App…)\nrelances, rétention"];
+    sched   [label="Planificateur\n(cron, Azure Logic App…)\nrétention ; relances en\nproduction (main) seulement"];
     erp     [label="ERP / SIRH / compta\nhors périmètre actuel\n(échange par Excel)", style="rounded,dashed,filled", fillcolor="white"];
   }
 
@@ -33,6 +33,6 @@ digraph contexte {
   hub -> entra   [label="OpenID Connect"];
   hub -> smtp    [label="e-mails (relances,\ndécisions)"];
   hub -> storage [label="signatures, pièces"];
-  sched -> hub   [label="appel quotidien / mensuel"];
+  sched -> hub   [label="purge mensuelle ;\nappel quotidien des relances\n(production main)"];
   hub -> erp     [label="export .xlsx\n(manuel)", style=dashed];
 }

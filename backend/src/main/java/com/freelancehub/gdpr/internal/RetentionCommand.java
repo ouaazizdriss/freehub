@@ -9,9 +9,9 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 /**
- * Commande d'exploitation de la purge RGPD (profil {@code retention}, sans serveur web), équivalent de
- * {@code npm run retention} : simulation par défaut, {@code --apply} pour exécuter. Affiche le tableau des comptes puis
- * le processus s'arrête ({@code FreelanceHubApplication}). Voir backend/README.md, « Purge RGPD ».
+ * Commande d'exploitation de la purge RGPD (profil {@code retention}, sans serveur web ni profil prod), qui remplace
+ * l'ancien {@code npm run retention} : simulation par défaut, {@code --apply} pour exécuter. Affiche le tableau des
+ * comptes puis le processus s'arrête ({@code FreelanceHubApplication}). Voir backend/README.md, « Purge RGPD ».
  */
 @Component
 @Profile("retention")

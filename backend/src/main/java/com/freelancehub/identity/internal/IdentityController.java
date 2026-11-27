@@ -41,7 +41,11 @@ class IdentityController {
         }
     }
 
-    /** Déconnexion : toutes les sessions sont révoquées, y compris des copies du jeton. */
+    /**
+     * Déconnexion : toutes les sessions sont révoquées, y compris les copies du jeton : version de session + 1 (jetons
+     * locaux, sessions Next.js) et borne de révocation des jetons Entra, qui refuse tout jeton d'accès émis avant
+     * (E8-SEC-02, {@link BearerUserConverter}).
+     */
     @PostMapping("/logout")
     @Transactional
     ResponseEntity<Void> logout() {

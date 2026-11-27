@@ -10,7 +10,8 @@ test-results
 playwright-report
 security/reports
 *.tsbuildinfo
-src/generated
 .claude
 .agents
 .windsurf
+# Backend Spring : image et contexte de build à part (backend/Dockerfile)
+backend

@@ -1,6 +1,7 @@
 package com.freelancehub.shared;
 
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
@@ -38,6 +39,16 @@ public final class Checks {
         } catch (DateTimeParseException e) {
             return null;
         }
+    }
+
+    /**
+     * Mois strict AAAA-MM (01 à 12), {@code null} si invalide. {@code YearMonth.parse} admet aussi les années signées
+     * ou à plus de 4 chiffres ({@code +999999999-12}), hors de la plage des dates de PostgreSQL : la requête échouait
+     * en 500, trace et SQL au journal (E8-SEC-13). Le format est donc vérifié avant toute conversion.
+     */
+    public static YearMonth parseMonth(String value) {
+        if (value == null || !value.matches("^\\d{4}-(0[1-9]|1[0-2])$")) return null;
+        return YearMonth.parse(value);
     }
 
     public static String trim(String v) {

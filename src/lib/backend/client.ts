@@ -1,6 +1,6 @@
 import "server-only";
 import { auth } from "@/auth";
-import { clientIp } from "@/lib/rate-limit";
+import { clientIp } from "@/lib/client-ip";
 import { bearerFor } from "./token";
 import { serviceBearer } from "./service";
 

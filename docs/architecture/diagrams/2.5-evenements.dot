@@ -1,41 +1,47 @@
-// Catalogue des événements — Freelance Hub (document 2.5). Rendu : dot -Tpng -Gdpi=170 2.5-evenements.dot -o 2.5-evenements.png
+// Catalogue des événements — Freelance Hub (document 2.5), état de la branche feat/spring-modulith après E8.
+// Rendu : dot -Tpng -Gdpi=170 2.5-evenements.dot -o 2.5-evenements.png
 digraph evenements {
   graph [rankdir=LR, fontname="DejaVu Sans", fontsize=10, nodesep=0.06, ranksep=1.6, pad=0.25, bgcolor="white", newrank=true];
   node  [fontname="DejaVu Sans", fontsize=9, shape=box, style="rounded,filled", margin="0.08,0.02", height=0.28];
   edge  [color="#7b8794", arrowsize=0.6];
 
-  // Émetteurs
+  // Émetteurs (modules)
   node [fillcolor="#243b53", fontcolor="white", color="#243b53"];
-  identity; referential; compliance; absence; timesheet; documents;
+  identity; platform; referential; compliance; absence; timesheet; documents; gdpr;
+  next [label="Next.js\n(canal service)", style="rounded,dashed,filled", fillcolor="white", fontcolor="#243b53", color="#243b53"];
 
-  // Événements du blueprint
+  // Événements constatés (records des modules ; Auditable sauf AccountLinked)
   node [fillcolor="#f5f7fa", fontcolor="#1f2933", color="#9aa5b1"];
-  LoginSucceeded; LoginRefused; AccessDenied;
-  FreelancerCreated; FreelancerDeactivated; ContractChanged;
+  AccountLinked [label="AccountLinked\n(pas d'audit : SSO_LINK)"];
+  FreelancerCreated; FreelancerUpdated; FreelancerDeactivated; FreelancerReactivated;
+  MissionCreated; PurchaseOrderCreated; ContractCreated; ContractChanged;
   DocumentUploaded; SignatureReplaced;
   AbsenceDeclared; AbsenceCancelled;
-  TimesheetSubmitted; TimesheetValidated; TimesheetRejected;
-  DocumentDownloaded;
-  // Événements complémentaires proposés (absents du blueprint)
-  node [fillcolor="white", style="rounded,dashed,filled", color="#c47f00", fontcolor="#8a5a00"];
-  AccountLinked [label="AccountLinked (proposé)"]; LoggedOut [label="LoggedOut (proposé)"];
-  FreelancerReactivated [label="FreelancerReactivated (proposé)"]; ReferentialChanged [label="ReferentialChanged (proposé)"];
-  TimesheetCreated [label="TimesheetCreated (proposé)"];
+  TimesheetCreated; TimesheetSubmitted; TimesheetValidated; TimesheetRejected;
+  DocumentDownloaded; MonthlyExported;
+  PersonalDataExported;
+  // Événements de sécurité : un seul record, SecurityEvent (shared), une action par cas
+  SecurityEvent [label="SecurityEvent (shared)\nLOGIN, LOGIN_DENIED, SSO_LINK,\nLOGOUT, ACCESS_DENIED", fillcolor="#fdecec", color="#9b1c1c", fontcolor="#9b1c1c"];
+  forwarded [label="Événements détectés par Next.js\nPOST /api/internal/security-events", style="rounded,dashed,filled", fillcolor="white", color="#9b1c1c", fontcolor="#9b1c1c"];
 
   // Écouteurs
   node [style="rounded,filled", fillcolor="#e3f4e8", color="#1e6b3a", fontcolor="#1e6b3a", fontsize=10];
-  audit [label="audit\n@EventListener synchrone\ndans la transaction de l'émetteur"];
+  audit [label="audit\n@EventListener synchrone\nAuditable : transaction de l'émetteur\nSecurityEvent : transaction propre"];
   node [fillcolor="#fdf1d8", color="#8a5a00", fontcolor="#8a5a00"];
   notification [label="notification\n@ApplicationModuleListener\naprès commit, registre JDBC"];
 
-  identity -> {LoginSucceeded LoginRefused AccessDenied AccountLinked LoggedOut};
-  referential -> {FreelancerCreated FreelancerDeactivated FreelancerReactivated ContractChanged ReferentialChanged};
+  identity -> {AccountLinked SecurityEvent};
+  platform -> SecurityEvent;
+  referential -> {FreelancerCreated FreelancerUpdated FreelancerDeactivated FreelancerReactivated MissionCreated PurchaseOrderCreated ContractCreated ContractChanged};
   compliance -> {DocumentUploaded SignatureReplaced};
   absence -> {AbsenceDeclared AbsenceCancelled};
   timesheet -> {TimesheetCreated TimesheetSubmitted TimesheetValidated TimesheetRejected};
-  documents -> DocumentDownloaded;
+  documents -> {DocumentDownloaded MonthlyExported};
+  gdpr -> PersonalDataExported;
+  next -> forwarded [style=dashed];
 
-  {LoginSucceeded LoginRefused AccessDenied AccountLinked LoggedOut FreelancerCreated FreelancerDeactivated FreelancerReactivated ContractChanged ReferentialChanged DocumentUploaded SignatureReplaced AbsenceDeclared AbsenceCancelled TimesheetCreated TimesheetSubmitted TimesheetValidated TimesheetRejected DocumentDownloaded} -> audit [color="#1e6b3a"];
-  {TimesheetSubmitted TimesheetValidated TimesheetRejected} -> notification [color="#c47f00", penwidth=1.4];
-  {AbsenceDeclared AbsenceCancelled AccountLinked} -> notification [color="#c47f00", style=dashed, penwidth=1.4];
+  {FreelancerCreated FreelancerUpdated FreelancerDeactivated FreelancerReactivated MissionCreated PurchaseOrderCreated ContractCreated ContractChanged DocumentUploaded SignatureReplaced AbsenceDeclared AbsenceCancelled TimesheetCreated TimesheetSubmitted TimesheetValidated TimesheetRejected DocumentDownloaded MonthlyExported PersonalDataExported} -> audit [color="#1e6b3a"];
+  SecurityEvent -> audit [color="#9b1c1c"];
+  forwarded -> audit [color="#9b1c1c", style=dashed];
+  {AbsenceDeclared AbsenceCancelled TimesheetSubmitted TimesheetValidated TimesheetRejected AccountLinked} -> notification [color="#c47f00", penwidth=1.4];
 }

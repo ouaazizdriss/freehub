@@ -1,0 +1,60 @@
+// Déploiement — production (proposé, Q-04) — généré par docs/architecture/c4/model.py
+digraph deploy {
+  graph [rankdir=TB, fontname="DejaVu Sans", fontsize=11, nodesep=0.4, ranksep=0.7, pad=0.3, compound=true];
+  node [fontname="DejaVu Sans"]; edge [fontname="DejaVu Sans", color="#707070", fontcolor="#3E4C59", arrowsize=0.7];
+  subgraph cluster_d1 {
+    label=<<B>Poste utilisateur</B><BR/><FONT POINT-SIZE="8">[Nœud : Navigateur récent (ENF-UTIL-05)]</FONT>>; style="rounded"; color="#5F6B7A"; fontcolor="#1F2933"; fontsize=10; labeljust=l;
+    p_browser [label=<<FONT COLOR="white"><B>Navigateur</B><BR/><FONT POINT-SIZE="8">[Conteneur: HTML, React 19]</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#438DD5", color="#3C7FC0", margin="0.15,0.08"];
+  }
+  subgraph cluster_d2 {
+    label=<<B>Hébergement UE (région à décider, Q-04 / Q-15)</B><BR/><FONT POINT-SIZE="8">[Nœud : Cloud, réseau privé]</FONT>>; style="rounded"; color="#5F6B7A"; fontcolor="#1F2933"; fontsize=10; labeljust=l;
+    subgraph cluster_d3 {
+      label=<<B>Frontal HTTPS</B><BR/><FONT POINT-SIZE="8">[Nœud : Reverse proxy / passerelle]</FONT>>; style="rounded"; color="#5F6B7A"; fontcolor="#1F2933"; fontsize=10; labeljust=l;
+      p_proxy [label=<<FONT COLOR="#1F2933"><B>Terminaison TLS</B><BR/><FONT POINT-SIZE="8">[Infrastructure: Reverse proxy]</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#FFFFFF", color="#5F6B7A", margin="0.15,0.08"];
+    }
+    subgraph cluster_d4 {
+      label=<<B>Pool web</B><BR/><FONT POINT-SIZE="8">[Nœud : Conteneurs, 2 instances]</FONT>>; style="rounded"; color="#5F6B7A"; fontcolor="#1F2933"; fontsize=10; labeljust=l;
+      p_web [label=<<FONT COLOR="white"><B>Application web</B><BR/><FONT POINT-SIZE="8">[Conteneur: Node.js 24, Next.js 16, Auth.js v5]</FONT><BR/><FONT POINT-SIZE="8">image standalone ~220 Mo, port 3000</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#438DD5", color="#3C7FC0", margin="0.15,0.08"];
+    }
+    subgraph cluster_d5 {
+      label=<<B>Pool API (réseau privé uniquement)</B><BR/><FONT POINT-SIZE="8">[Nœud : Conteneurs, 2 instances]</FONT>>; style="rounded"; color="#5F6B7A"; fontcolor="#1F2933"; fontsize=10; labeljust=l;
+      p_api [label=<<FONT COLOR="white"><B>API métier</B><BR/><FONT POINT-SIZE="8">[Conteneur: Java 21 (cible 25), Spring Boot 4.1, Spring Modulith 2.1]</FONT><BR/><FONT POINT-SIZE="8">JVM, port 8080, sondes /actuator/health</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#438DD5", color="#3C7FC0", margin="0.15,0.08"];
+    }
+    subgraph cluster_d6 {
+      label=<<B>PostgreSQL managé</B><BR/><FONT POINT-SIZE="8">[Nœud : PITR, RPO 15 min (ENF-CONT-01)]</FONT>>; style="rounded"; color="#5F6B7A"; fontcolor="#1F2933"; fontsize=10; labeljust=l;
+      p_db [label=<<FONT COLOR="white"><B>Base de données</B><BR/><FONT POINT-SIZE="8">[Conteneur : base de données: PostgreSQL 16]</FONT><BR/><FONT POINT-SIZE="8">rôles fh_app / fh_retention / propriétaire</FONT></FONT>>, shape=cylinder, style="filled", fillcolor="#438DD5", color="#3C7FC0", margin="0.15,0.08"];
+    }
+    subgraph cluster_d7 {
+      label=<<B>Stockage objet</B><BR/><FONT POINT-SIZE="8">[Nœud : Versionné, chiffré (Q-23)]</FONT>>; style="rounded"; color="#5F6B7A"; fontcolor="#1F2933"; fontsize=10; labeljust=l;
+      p_files [label=<<FONT COLOR="white"><B>Stockage de fichiers</B><BR/><FONT POINT-SIZE="8">[Conteneur : base de données: Système de fichiers (STORAGE_DIR) → S3 / Azure Blob]</FONT></FONT>>, shape=cylinder, style="filled", fillcolor="#438DD5", color="#3C7FC0", margin="0.15,0.08"];
+    }
+    subgraph cluster_d8 {
+      label=<<B>Coffre de secrets</B><BR/><FONT POINT-SIZE="8">[Nœud : Service managé]</FONT>>; style="rounded"; color="#5F6B7A"; fontcolor="#1F2933"; fontsize=10; labeljust=l;
+      p_vault [label=<<FONT COLOR="#1F2933"><B>Secrets</B><BR/><FONT POINT-SIZE="8">[Infrastructure: Coffre de secrets]</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#FFFFFF", color="#5F6B7A", margin="0.15,0.08"];
+    }
+    subgraph cluster_d9 {
+      label=<<B>Tâches d&#x27;exploitation</B><BR/><FONT POINT-SIZE="8">[Nœud : Jobs ponctuels, image de l&#x27;API]</FONT>>; style="rounded"; color="#5F6B7A"; fontcolor="#1F2933"; fontsize=10; labeljust=l;
+      p_ops [label=<<FONT COLOR="white"><B>Commandes d&#x27;exploitation</B><BR/><FONT POINT-SIZE="8">[Conteneur: Java 21, Spring Boot (profils migrate / retention)]</FONT><BR/><FONT POINT-SIZE="8">profil migrate ; profil retention (mensuel)</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#438DD5", color="#3C7FC0", margin="0.15,0.08"];
+    }
+  }
+  subgraph cluster_d10 {
+    label=<<B>Microsoft</B><BR/><FONT POINT-SIZE="8">[Nœud : SaaS]</FONT>>; style="rounded"; color="#5F6B7A"; fontcolor="#1F2933"; fontsize=10; labeljust=l;
+    p_entra [label=<<FONT COLOR="white"><B>Microsoft Entra ID</B><BR/><FONT POINT-SIZE="8">[Système externe: OpenID Connect, OAuth 2]</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#999999", color="#8A8A8A", margin="0.15,0.08"];
+  }
+  subgraph cluster_d11 {
+    label=<<B>Fournisseur e-mail</B><BR/><FONT POINT-SIZE="8">[Nœud : SaaS (Q-04)]</FONT>>; style="rounded"; color="#5F6B7A"; fontcolor="#1F2933"; fontsize=10; labeljust=l;
+    p_smtp [label=<<FONT COLOR="white"><B>Relais SMTP</B><BR/><FONT POINT-SIZE="8">[Système externe: SMTP + TLS]</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#999999", color="#8A8A8A", margin="0.15,0.08"];
+  }
+  p_browser -> p_proxy [label=<<FONT POINT-SIZE="8">HTTPS 443</FONT>>];
+  p_proxy -> p_web [label=<<FONT POINT-SIZE="8">HTTP privé</FONT>>];
+  p_web -> p_vault [label=<<FONT POINT-SIZE="8">secrets au démarrage</FONT>>];
+  p_api -> p_vault [label=<<FONT POINT-SIZE="8">secrets au démarrage</FONT>>];
+  p_web -> p_api [label=<<FONT POINT-SIZE="8">HTTPS privé + Bearer</FONT>>];
+  p_api -> p_db [label=<<FONT POINT-SIZE="8">TLS 5432, sslmode=verify-full</FONT>>];
+  p_api -> p_files [label=<<FONT POINT-SIZE="8">HTTPS</FONT>>];
+  p_web -> p_entra [label=<<FONT POINT-SIZE="8">OIDC ; client credentials</FONT>>];
+  p_api -> p_entra [label=<<FONT POINT-SIZE="8">JWKS</FONT>>];
+  p_api -> p_smtp [label=<<FONT POINT-SIZE="8">SMTP TLS</FONT>>];
+  p_ops -> p_db [label=<<FONT POINT-SIZE="8">TLS 5432</FONT>>];
+  p_ops -> p_files [label=<<FONT POINT-SIZE="8">purge</FONT>>];
+}

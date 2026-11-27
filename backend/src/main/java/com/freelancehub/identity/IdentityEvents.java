@@ -10,8 +10,8 @@ public final class IdentityEvents {
 
     /**
      * Première connexion Entra : le compte vient d'être lié à son identité Microsoft. Publié dans la transaction de la
-     * liaison ; module notification basculé : e-mail d'alerte au titulaire après commit (texte de {@code src/auth.ts}),
-     * sinon Next.js l'envoie à partir de la réponse de la connexion. Destinataire relu par l'API au traitement.
+     * liaison ; le module notification envoie l'e-mail d'alerte au titulaire après commit (texte repris de
+     * {@code src/auth.ts}). Destinataire relu par l'API au traitement.
      */
     public record AccountLinked(String userId) {}
 }

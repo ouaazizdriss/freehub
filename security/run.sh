@@ -25,7 +25,7 @@ APP_IMAGE="freelance-hub:local"
 TARGET="${DAST_TARGET:-http://localhost:3000}"
 
 SEMGREP_RULESETS=(--config p/typescript --config p/nextjs --config p/react --config p/secrets --config p/owasp-top-ten --config .semgrep)
-SEMGREP_EXCLUDES=(--exclude src/generated --exclude node_modules --exclude .next --exclude "security/reports" --exclude ".semgrep" --exclude "*.test.ts")
+SEMGREP_EXCLUDES=(--exclude node_modules --exclude .next --exclude "security/reports" --exclude ".semgrep" --exclude "*.test.ts")
 
 have() { command -v "$1" >/dev/null 2>&1; }
 dock() { docker run --rm -v "$ROOT:/src" -w /src "$@"; }
@@ -96,13 +96,14 @@ trivy_run() {
 }
 
 container_scan() {
-  section "Hadolint (Dockerfile)"
+  section "Hadolint (Dockerfile, backend/Dockerfile)"
   docker run --rm -i -v "$ROOT/.hadolint.yaml:/.config/hadolint.yaml:ro" "$HADOLINT_IMAGE" hadolint - < Dockerfile
+  docker run --rm -i -v "$ROOT/.hadolint.yaml:/.config/hadolint.yaml:ro" "$HADOLINT_IMAGE" hadolint - < backend/Dockerfile
   section "Trivy fs (vulnérabilités, mauvaise configuration, secrets)"
-  trivy_run fs --scanners vuln,misconfig,secret --skip-dirs node_modules --skip-dirs .next --skip-dirs src/generated \
+  trivy_run fs --scanners vuln,misconfig,secret --skip-dirs node_modules --skip-dirs .next \
     --skip-dirs storage --skip-dirs security/reports --ignorefile .trivyignore \
     --format json --output "$REPORTS/trivy-fs.json" .
-  trivy_run fs --scanners vuln,misconfig,secret --skip-dirs node_modules --skip-dirs .next --skip-dirs src/generated \
+  trivy_run fs --scanners vuln,misconfig,secret --skip-dirs node_modules --skip-dirs .next \
     --skip-dirs storage --skip-dirs security/reports --ignorefile .trivyignore --severity HIGH,CRITICAL --exit-code 1 .
   section "Trivy config (Dockerfile, docker-compose)"
   trivy_run config --ignorefile .trivyignore --format json --output "$REPORTS/trivy-config.json" .

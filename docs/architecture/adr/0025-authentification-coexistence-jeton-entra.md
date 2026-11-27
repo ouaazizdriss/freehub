@@ -2,7 +2,7 @@
 
 | Fiche | |
 |---|---|
-| Statut | Accepté — mis en œuvre (E1) ; chemin Entra non testé sur un vrai tenant (Q-35) |
+| Statut | Accepté — mis en œuvre (E1) ; reste le modèle d'authentification après E8, complété par ADR-0030 ; révocation des jetons Entra appliquée par Spring depuis l'audit E8 (V16) ; chemin Entra non testé sur un vrai tenant (Q-35) |
 | Date | 2026-11-11 |
 | Décideurs | Architecture logicielle ; à valider par le RSSI |
 | Exigences et contraintes liées | ENF-SEC-01, ENF-SEC-03, ENF-SEC-04 ; 1.2 C-TEC-01, C-TEC-02 ; modifie ADR-0003 pour la durée de la migration |
@@ -39,11 +39,31 @@ portée supplémentaire, et ne le transmet jamais au navigateur.
 À la fin de la migration (si F2 est choisi ensuite), la connexion bascule vers `oauth2Login` + Spring Session comme
 prévu par le blueprint, par un nouvel ADR.
 
+## Mise en œuvre
+
+- **E1** : `platform/internal/JwtConfig` (décodeurs : jetons d'accès Entra de l'API ; jetons HS256 locaux en
+  développement et en e2e, jamais sous le profil `prod`), `identity/internal/BearerUserConverter` (compte relu en base à
+  chaque requête par l'`oid` du jeton, ou par `sub` pour un jeton local), `ProductionChecks`. Complété par ADR-0030
+  (connexion, canal service).
+- **Audit E8 (26 novembre 2026)** :
+  - un jeton doit porter `exp`, et un jeton d'accès Entra `iat` (E8-SEC-08) ;
+  - **révocation des jetons Entra (E8-SEC-02)** : un jeton Entra ne porte pas la version de session. Chaque
+    révocation (déconnexion, canal service, activation ou désactivation, anonymisation) pose
+    `"User"."sessionsRevokedAt"` (migration V16) en même temps que `sessionVersion` + 1, et Spring refuse un jeton
+    d'accès Entra émis avant (`iat`), y compris une copie présentée directement à l'API. Les jetons locaux gardent le
+    contrôle de la version de session (`sv`) ;
+  - tolérance d'horloge de 5 minutes, à la seule connexion : un jeton d'accès émis jusqu'à 5 minutes avant la borne
+    (horloge d'Entra, `iat` en secondes entières et éventuellement antidaté) est admis, et la borne est ramenée à son
+    `iat`. Une reconnexion juste après une déconnexion fonctionne ; les jetons antérieurs à la révocation, d'`iat` plus
+    ancien, restent refusés ;
+  - contrôles de production avant l'ouverture du port HTTP et base injoignable refusée (E8-SEC-01).
+- Tests : `ServiceChannelIT` (tenant Entra de test), `IdentityIT`, `EntraValidatorTest`, `StartupChecksTest`.
+
 ## Conséquences
 
-- Positives : identité réelle de bout en bout, sans secret partagé ; révocation immédiate conservée (Spring relit `User`) ; chaque module basculé peut revenir à Prisma sans toucher à l'authentification.
+- Positives : identité réelle de bout en bout, sans secret partagé ; révocation immédiate conservée (Spring relit `User` : rôle et état actif à chaque requête ; session révoquée refusée par la version de session pour les jetons locaux et par la borne de révocation pour les jetons Entra, depuis l'audit E8) ; chaque module basculé peut revenir à Prisma sans toucher à l'authentification.
 - Négatives / coûts acceptés : inscription Entra d'une API avec portée (Q-35) ; un aller-retour en base par requête côté Spring ; deux implémentations de contrôle d'accès pendant la coexistence, à tester par les mêmes e2e (`e2e/access.spec.ts`).
-- À surveiller : durée de vie du jeton d'accès (rafraîchissement par Next.js) ; journalisation des refus côté Spring (événement `AccessDenied`, 2.5).
+- À surveiller : durée de vie du jeton d'accès (rafraîchissement par Next.js) ; journalisation des refus côté Spring (événement `AccessDenied`, 2.5) ; comportement réel de l'`iat` d'Entra face à la tolérance de 5 minutes, à confirmer sur le vrai tenant (Q-35) ; un jeton de rafraîchissement copié permet encore d'obtenir un nouveau jeton d'accès (révocation côté Entra, Graph `revokeSignInSessions`, hors de l'application).
 
 ## Options écartées
 

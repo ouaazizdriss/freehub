@@ -15,9 +15,11 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Golden test du scellement : les cas sont produits par l'implémentation TypeScript
- * ({@code src/__tests__/golden-seal-export.test.ts}). Contenu canonique, empreinte et code doivent être
- * identiques octet pour octet, sinon les codes des documents déjà émis cesseraient de se vérifier.
+ * Golden test du scellement. Les cas ({@code golden/seal-cases.json}) ont été produits par l'ancienne implémentation
+ * TypeScript ({@code src/__tests__/golden-seal-export.test.ts}, {@code src/lib/documents/content.ts}), supprimée en
+ * E8b : ils sont figés depuis. L'implémentation Java est désormais la référence ; ne jamais régénérer ces cas.
+ * Contenu canonique, empreinte et code doivent rester identiques octet pour octet, sinon les codes des documents déjà
+ * émis cesseraient de se vérifier.
  */
 class SealingGoldenTest {
 

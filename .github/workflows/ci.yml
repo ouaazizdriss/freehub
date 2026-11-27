@@ -10,20 +10,10 @@ permissions:
   contents: read
 
 jobs:
+  # Interface Next.js : aucune base de données (le backend Spring est le seul à y accéder).
   check:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: freelancehub
-          POSTGRES_PASSWORD: freelancehub
-          POSTGRES_DB: freelancehub
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U freelancehub" --health-interval 3s --health-retries 20
     env:
-      DATABASE_URL: postgresql://freelancehub:freelancehub@localhost:5432/freelancehub?schema=public
       AUTH_SECRET: ci-only-not-a-secret
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -35,10 +25,11 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
-      - name: Migrations (base vierge) + seed
-        run: npx prisma migrate deploy && npx prisma db seed
       - run: npm run build
 
+  # Bout en bout avec le backend Spring (seul backend) : jar construit, base migrée par Flyway (profil migrate du jar),
+  # données de démonstration (seed), puis Playwright. La mise en place globale des e2e (e2e/global-setup.ts) rejoue
+  # migrations et seed (idempotents) et démarre le backend sur la même base ; Next.js ne reçoit aucune URL de base.
   e2e:
     needs: check
     runs-on: ubuntu-latest
@@ -53,8 +44,7 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U freelancehub" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      DATABASE_URL: postgresql://freelancehub:freelancehub@localhost:5432/freelancehub_e2e?schema=public
-      E2E_DATABASE_URL: postgresql://freelancehub:freelancehub@localhost:5432/freelancehub_e2e?schema=public
+      E2E_DATABASE_URL: postgresql://freelancehub:freelancehub@localhost:5432/freelancehub_e2e
       AUTH_SECRET: ci-only-not-a-secret-e2e-0123456789
       AUTH_DEV_LOGIN: "true"
     steps:
@@ -63,8 +53,27 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
       - run: npm ci
-      - run: npx prisma migrate deploy
+      - name: Jar du backend
+        working-directory: backend
+        run: mvn -B -ntp -q package -DskipTests
+      - name: Migrations Flyway (base vierge, profil migrate du jar)
+        env:
+          DATABASE_URL: jdbc:postgresql://localhost:5432/freelancehub_e2e
+          DATABASE_USER: freelancehub
+          DATABASE_PASSWORD: freelancehub
+        run: java -jar backend/target/freelance-hub-backend-*.jar --spring.profiles.active=migrate
+      - name: Données de démonstration (seed)
+        env:
+          DATABASE_URL: jdbc:postgresql://localhost:5432/freelancehub_e2e
+          DATABASE_USER: freelancehub
+          DATABASE_PASSWORD: freelancehub
+        run: npm run db:seed
       - run: npx playwright install --with-deps chrome
       - run: npm run test:e2e
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -73,9 +82,8 @@ jobs:
           name: playwright-report
           path: playwright-report
 
-
-  # Backend Spring Modulith (migration en cours, branche feat/spring-modulith) : frontières des modules,
-  # golden test du scellement, rejeu des migrations sur PostgreSQL 16 (Testcontainers, Docker du runner).
+  # Backend Spring Modulith : frontières des modules, propriété des tables, golden tests (scellement, e-mails),
+  # rejeu des migrations sur PostgreSQL 16 (Testcontainers, Docker du runner).
   backend:
     runs-on: ubuntu-latest
     defaults:

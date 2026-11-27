@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { Role } from "@/generated/prisma/enums";
+import type { Role } from "@/lib/domain/enums";
 import { NAV, ROUTES, type RouteKey } from "@/lib/navigation";
 
 type Props = { role: Role; badges: Partial<Record<RouteKey, number>> };

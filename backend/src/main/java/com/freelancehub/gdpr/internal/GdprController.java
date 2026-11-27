@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Export RGPD (contrat 2.4 § 3.2, remplace R-06) : le freelance exporte ses propres données ({@code freelancerId}
  * ignoré), l'Admin celles de n'importe quel freelance ; autres rôles 403, fiche inconnue 404. Limite « rgpdExport »
- * (5 par heure et par utilisateur, compteurs partagés avec Next.js). JSON en pièce jointe, journalisé RGPD_EXPORT.
+ * (5 par heure et par utilisateur, appliquée par Spring seul). JSON en pièce jointe, journalisé RGPD_EXPORT.
  */
 @RestController
 @RequestMapping("/api/gdpr")

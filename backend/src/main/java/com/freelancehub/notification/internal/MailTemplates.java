@@ -5,9 +5,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * Modèles de messages, identiques à l'octet près à ceux de Next.js ({@code src/lib/notify.ts}) ; vérifié par
- * {@code MailTemplatesGoldenTest} sur des cas produits par le code TypeScript. Textes construits par concaténation
- * (jamais de gabarit de formatage : un nom contenant « % » ou « {} » reste tel quel).
+ * Modèles de messages, identiques à l'octet près à ceux de l'ancienne implémentation Next.js ({@code src/lib/notify.ts},
+ * supprimée en E8b) ; vérifié par {@code MailTemplatesGoldenTest} sur les cas qu'elle a produits, figés depuis. Textes
+ * construits par concaténation (jamais de gabarit de formatage : un nom contenant « % » ou « {} » reste tel quel).
  */
 @Component
 class MailTemplates {

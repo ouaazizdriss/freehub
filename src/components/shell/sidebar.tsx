@@ -1,5 +1,4 @@
 import { signOut } from "@/auth";
-import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth/dal";
 import { closingPeriod, formatLongDate, formatMonth, todayIso } from "@/lib/domain/calendar";
 import { ROLE_LABELS } from "@/lib/navigation";
@@ -7,7 +6,6 @@ import { pendingValidationCount } from "@/lib/queries/timesheets";
 import { Avatar } from "@/components/ui/avatar";
 import { LogoutForm } from "./logout-form";
 import { SidebarNav } from "./sidebar-nav";
-import { usesSpring } from "@/lib/backend/modules";
 
 /** Partie de la sidebar qui dépend de la session (streamée derrière <Suspense>). */
 export async function SidebarContent() {
@@ -18,11 +16,9 @@ export async function SidebarContent() {
   async function logout() {
     "use server";
     // Session revérifiée à l'appel (l'action est un point d'entrée POST à part entière).
-    const current = await requireUser();
-    // Révoque toutes les sessions de l'utilisateur (le jeton JWT seul ne peut pas l'être).
-    // Module identity basculé (ADR-0030) : révocation faite une seule fois par l'événement signOut d'Auth.js (jeton de
-    // l'utilisateur, sinon canal service, sinon refus local), qui journalise. Sinon : en base, puis encore à l'événement.
-    if (!usesSpring("identity")) await db.user.update({ where: { id: current.id }, data: { sessionVersion: { increment: 1 } } });
+    await requireUser();
+    // Révoque toutes les sessions de l'utilisateur (le jeton JWT seul ne peut pas l'être) : une seule fois, par
+    // l'événement signOut d'Auth.js (jeton de l'utilisateur, sinon canal service, sinon refus local, ADR-0030).
     await signOut({ redirectTo: "/login" });
   }
 

@@ -46,11 +46,9 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     // Pièces justificatives (≤ 4 Mo) et signature (≤ 1 Mo) + surcoût multipart ;
-    // la taille réelle est revérifiée dans chaque action.
+    // la taille réelle est revérifiée dans chaque action, puis par le backend Spring.
     serverActions: { bodySizeLimit: "4.2mb", allowedOrigins: publicHost() },
   },
-  // Bibliothèques Node lisant leurs propres fichiers (polices AFM, etc.) : non bundlées.
-  serverExternalPackages: ["pdfkit", "exceljs", "bwip-js", "sharp", "nodemailer"],
   turbopack: {
     rules: {
       "*.css": {

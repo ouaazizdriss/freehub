@@ -1,9 +1,9 @@
 rules:
   - id: fs-outside-storage-module
     message: >-
-      Accès au système de fichiers avec un chemin variable hors de @/lib/storage. Les fichiers privés
-      passent uniquement par putFile/getFile/removeFile (clés générées par newKey, validées par
-      isStorageKey, résolues sous la racine de stockage).
+      Accès au système de fichiers avec un chemin variable. Les fichiers privés (signatures, pièces) sont
+      stockés par le backend Spring seulement (FileStorage : clés générées, validées, résolues sous la racine
+      de stockage) ; Next.js n'accède pas au stockage. Outillage : chemin construit d'une clé générée, annoté.
     severity: WARNING
     languages: [typescript]
     metadata:
@@ -11,9 +11,6 @@ rules:
       cwe: "CWE-22: Improper Limitation of a Pathname to a Restricted Directory"
       owasp: "A01:2021 - Broken Access Control"
       confidence: MEDIUM
-    paths:
-      exclude:
-        - "src/lib/storage.ts"
     patterns:
       - pattern-either:
           - pattern-inside: |
@@ -37,8 +34,8 @@ rules:
   - id: storage-path-from-user-input
     message: >-
       Clé de stockage ou chemin dérivé d'une entrée utilisateur (paramètre de requête, FormData,
-      paramètre de route). Les clés viennent de newKey() puis de la base ; toute clé reçue doit être
-      validée par isStorageKey() et le chemin résolu vérifié sous la racine.
+      paramètre de route). Les fichiers passent par le backend Spring (FileStorage : clés générées, validées
+      et résolues sous la racine) ; jamais de chemin construit à partir d'une requête côté Next.js.
     severity: ERROR
     languages: [typescript]
     metadata:

@@ -1,5 +1,5 @@
 /**
- * ADR-0030 : connexion et déconnexion par Spring (module identity basculé), sans Prisma.
+ * ADR-0030 : connexion et déconnexion par Spring, seul backend (E8b) : Next.js n'a pas d'accès à la base.
  * NextAuth est remplacé par un double qui capture la configuration : les rappels de src/auth.ts sont appelés comme le
  * fait @auth/core (lib/actions/callback/index.js) — mêmes objets `account` et `user` passés à signIn puis à jwt.
  */
@@ -36,9 +36,7 @@ const h = vi.hoisted(() => {
     config: null as unknown,
     backend: vi.fn(),
     securityEvent: vi.fn(),
-    sendMail: vi.fn(async () => true),
     bearerForSession: vi.fn(),
-    db: { user: { findUnique: vi.fn(), updateMany: vi.fn(), findUniqueOrThrow: vi.fn() } },
     BackendError,
   };
 });
@@ -53,28 +51,21 @@ vi.mock("next-auth/providers/credentials", () => ({ default: (c: object) => ({ t
 vi.mock("next-auth/providers/microsoft-entra-id", () => ({
   default: Object.assign((c: object) => ({ id: "microsoft-entra-id", ...c }), { id: "microsoft-entra-id" }),
 }));
-vi.mock("@/lib/db", () => ({ db: h.db }));
 vi.mock("@/lib/backend/client", () => ({ backend: h.backend, BackendError: h.BackendError }));
 vi.mock("@/lib/backend/token", () => ({ bearerForSession: h.bearerForSession }));
 vi.mock("@/lib/security-log", () => ({
   securityEvent: h.securityEvent,
   maskEmail: (e: string | null | undefined) => (e ? `${e.slice(0, 1)}***@${e.split("@")[1]}` : "—"),
 }));
-vi.mock("@/lib/notify", () => ({
-  sendMail: h.sendMail,
-  accountLinkedMail: (p: { to: string; name: string }) => ({ to: p.to, subject: "liaison", text: p.name }),
-}));
-vi.mock("@/lib/rate-limit", () => ({ clientIp: async () => "203.0.113.7", limited: vi.fn(async () => false) }));
 
 const TENANT = "11111111-2222-3333-4444-555555555555";
 const ENTRA_ENV = {
-  BACKEND_IDENTITY: "spring",
   AUTH_MICROSOFT_ENTRA_ID_ID: "web-client",
   AUTH_MICROSOFT_ENTRA_ID_SECRET: "secret",
   AUTH_MICROSOFT_ENTRA_ID_ISSUER: `https://login.microsoftonline.com/${TENANT}/v2.0`,
   BACKEND_API_SCOPE: "api://freelance-hub/access_as_user",
 };
-const DEV_ENV = { BACKEND_IDENTITY: "spring", AUTH_DEV_LOGIN: "true", APP_URL: "http://localhost:3000" };
+const DEV_ENV = { AUTH_DEV_LOGIN: "true", APP_URL: "http://localhost:3000" };
 
 async function load(env: Record<string, string>): Promise<Config> {
   vi.resetModules();
@@ -99,8 +90,7 @@ describe("ADR-0030 : connexion Entra par Spring", () => {
   let error: ReturnType<typeof vi.spyOn>;
   beforeEach(async () => {
     vi.unstubAllEnvs();
-    for (const f of [h.backend, h.securityEvent, h.sendMail, h.bearerForSession, h.db.user.findUnique, h.db.user.updateMany])
-      f.mockReset();
+    for (const f of [h.backend, h.securityEvent, h.bearerForSession]) f.mockReset();
     error = vi.spyOn(console, "error").mockImplementation(() => {});
     config = await load(ENTRA_ENV);
   });
@@ -124,20 +114,29 @@ describe("ADR-0030 : connexion Entra par Spring", () => {
     expect(token).toMatchObject({ uid: "u1", sv: 4, api: { at: "access-token", rt: "refresh-token" } });
     expect(typeof token.at).toBe("number");
     expect(h.securityEvent).not.toHaveBeenCalled();
-    expect(h.db.user.findUnique).not.toHaveBeenCalled();
   });
 
-  it("première liaison : Next.js prévient le titulaire tant que notification n'est pas sur Spring", async () => {
+  it("première liaison : session ouverte ; l'avis au titulaire part de Spring (module notification), pas de Next.js", async () => {
     h.backend.mockResolvedValue({
       data: { id: "u1", sessionVersion: 0, notice: { to: "camille.rey@example.com", name: "Camille Rey" } },
     });
-    await config.callbacks.signIn({ user: {}, account: entraAccount(), profile });
-    expect(h.sendMail).toHaveBeenCalledWith({ to: "camille.rey@example.com", subject: "liaison", text: "Camille Rey" });
+    const account = entraAccount();
+    expect(await config.callbacks.signIn({ user: {}, account, profile })).toBe(true);
+    const token = await config.callbacks.jwt({ token: {}, user: {}, account, profile });
+    expect(token).toMatchObject({ uid: "u1", sv: 0 });
+    expect(h.backend).toHaveBeenCalledTimes(1);
+  });
 
-    vi.stubEnv("BACKEND_NOTIFICATION", "spring");
-    h.sendMail.mockClear();
-    await config.callbacks.signIn({ user: {}, account: entraAccount(), profile });
-    expect(h.sendMail).not.toHaveBeenCalled();
+  it("SSO configuré sans portée d'API lisible : démarrage refusé", async () => {
+    for (const scope of ["", "access_as_user", "api://freelance-hub"]) {
+      await expect(load({ ...ENTRA_ENV, BACKEND_API_SCOPE: scope })).rejects.toThrow(/BACKEND_API_SCOPE/);
+    }
+  });
+
+  it("émetteur multi-tenant : démarrage refusé (nOAuth)", async () => {
+    await expect(
+      load({ ...ENTRA_ENV, AUTH_MICROSOFT_ENTRA_ID_ISSUER: "https://login.microsoftonline.com/common/v2.0" }),
+    ).rejects.toThrow(/AUTH_MICROSOFT_ENTRA_ID_ISSUER/);
   });
 
   it("refus journalisé par Spring (403 sign-in-denied) : pas de second LOGIN_DENIED", async () => {
@@ -181,7 +180,7 @@ describe("ADR-0030 : déconnexion par Spring", () => {
   const session = { uid: "u1", sv: 2, at: Math.floor(Date.now() / 1000) - 600, api: { at: "old", exp: 1, rt: "refresh" } };
   beforeEach(async () => {
     vi.unstubAllEnvs();
-    for (const f of [h.backend, h.securityEvent, h.bearerForSession, h.db.user.updateMany]) f.mockReset();
+    for (const f of [h.backend, h.securityEvent, h.bearerForSession]) f.mockReset();
     (await import("@/lib/auth/revocation")).forgetFailedRevocations();
     error = vi.spyOn(console, "error").mockImplementation(() => {});
     config = await load(ENTRA_ENV);
@@ -199,7 +198,6 @@ describe("ADR-0030 : déconnexion par Spring", () => {
     expect(h.backend).toHaveBeenCalledTimes(1);
     expect(h.backend).toHaveBeenCalledWith("/api/identity/logout", { method: "POST", bearer: "fresh-user-token" });
     expect(h.securityEvent).not.toHaveBeenCalled();
-    expect(h.db.user.updateMany).not.toHaveBeenCalled();
   });
 
   it("jeton inutilisable : canal service, révocation de toutes les sessions", async () => {
@@ -219,7 +217,6 @@ describe("ADR-0030 : déconnexion par Spring", () => {
     expect(JSON.stringify(error.mock.calls)).not.toMatch(/fresh-user-token|refresh|old/);
     const { revokedLocally } = await import("@/lib/auth/revocation");
     expect(revokedLocally("u1", 2, session.at)).toBe(true);
-    expect(h.db.user.updateMany).not.toHaveBeenCalled();
   });
 
   it("compte supprimé (404 du canal service) : rien à révoquer", async () => {
@@ -229,12 +226,10 @@ describe("ADR-0030 : déconnexion par Spring", () => {
     expect(h.securityEvent).not.toHaveBeenCalled();
   });
 
-  it("module identity local : révocation et LOGOUT par Prisma, comme avant", async () => {
-    vi.stubEnv("BACKEND_IDENTITY", "local");
-    await config.events.signOut({ token: session });
-    expect(h.db.user.updateMany).toHaveBeenCalledWith({ where: { id: "u1" }, data: { sessionVersion: { increment: 1 } } });
-    expect(h.securityEvent).toHaveBeenCalledWith("LOGOUT", { actorId: "u1" });
+  it("jeton sans utilisateur : rien à révoquer", async () => {
+    await config.events.signOut({ token: {} });
     expect(h.backend).not.toHaveBeenCalled();
+    expect(h.securityEvent).not.toHaveBeenCalled();
   });
 });
 
@@ -243,7 +238,7 @@ describe("ADR-0030 : connexion de démo par Spring", () => {
   let authorize: (raw: unknown) => Promise<unknown>;
   beforeEach(async () => {
     vi.unstubAllEnvs();
-    for (const f of [h.backend, h.securityEvent, h.db.user.findUnique, h.db.user.findUniqueOrThrow]) f.mockReset();
+    for (const f of [h.backend, h.securityEvent]) f.mockReset();
     config = await load(DEV_ENV);
     authorize = config.providers.find((p) => p.id === "dev")!.authorize!;
   });
@@ -264,8 +259,6 @@ describe("ADR-0030 : connexion de démo par Spring", () => {
     expect(token).toMatchObject({ uid: "u9", sv: 7 });
     expect(h.backend).toHaveBeenCalledTimes(1);
     expect(h.securityEvent).not.toHaveBeenCalled();
-    expect(h.db.user.findUnique).not.toHaveBeenCalled();
-    expect(h.db.user.findUniqueOrThrow).not.toHaveBeenCalled();
   });
 
   it("refus de Spring ou entrée invalide : pas de compte, pas d'appel pour un e-mail mal formé", async () => {

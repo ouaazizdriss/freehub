@@ -1,138 +1,118 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// Client PostgreSQL simulé : rôle courant renvoyé par la requête de contrôle de verifyDatabaseRole.
-type Role = { rolsuper: boolean; owned: number; super_member?: boolean; owner_member?: boolean; retention_member?: boolean };
-let dbRole: Role | Error = { rolsuper: false, owned: 0 };
-vi.mock("pg", () => ({
-  default: {
-    Client: class {
-      async connect() {
-        if (dbRole instanceof Error) throw dbRole;
-      }
-      async query() {
-        return { rows: [dbRole] };
-      }
-      async end() {}
-    },
-  },
-}));
-
 const { register } = await import("../instrumentation");
+const { checkProductionConfig } = await import("@/lib/production-config");
 
 const VALID = {
   NEXT_RUNTIME: "nodejs",
   NODE_ENV: "production",
   AUTH_SECRET: "a".repeat(40),
-  AUTH_CODE_SECRET: "b".repeat(40),
   APP_URL: "https://hub.example.com",
-  SMTP_URL: "smtps://mailer.example.com:465",
-  CRON_SECRET: "c".repeat(40),
   AUTH_MICROSOFT_ENTRA_ID_ID: "client-id",
   AUTH_MICROSOFT_ENTRA_ID_SECRET: "client-secret",
-  DATABASE_URL: "postgresql://app@db.internal.example.com:5432/hub?sslmode=verify-full",
+  BACKEND_API_SCOPE: "api://freelance-hub/access_as_user",
+  BACKEND_URL: "https://api.internal.example.com",
 };
 
-describe("SEC-11 : TLS imposé vers une base distante en production", () => {
-  beforeEach(() => {
-    for (const [k, v] of Object.entries(VALID)) vi.stubEnv(k, v);
-  });
-  afterEach(() => vi.unstubAllEnvs());
+beforeEach(() => {
+  for (const [k, v] of Object.entries(VALID)) vi.stubEnv(k, v);
+});
+afterEach(() => vi.unstubAllEnvs());
 
-  it("configuration complète avec sslmode=verify-full : démarrage autorisé", () => {
-    expect(() => register()).not.toThrow();
+describe("Configuration de production", () => {
+  it("configuration complète : démarrage autorisé, sans base de données ni secret de scellement", () => {
+    vi.stubEnv("DATABASE_URL", "");
+    vi.stubEnv("AUTH_CODE_SECRET", "");
+    vi.stubEnv("SMTP_URL", "");
+    vi.stubEnv("CRON_SECRET", "");
+    expect(() => checkProductionConfig()).not.toThrow();
   });
 
-  it.each(["require", "verify-ca", "verify-full"])("sslmode=%s accepté", (mode) => {
-    vi.stubEnv("DATABASE_URL", `postgresql://app@db.example.com/hub?sslmode=${mode}`);
-    expect(() => register()).not.toThrow();
+  it("hors production ou hors runtime Node : aucun contrôle", async () => {
+    const exit = vi.spyOn(process, "exit").mockImplementation((() => undefined) as never);
+    vi.stubEnv("AUTH_SECRET", "");
+    vi.stubEnv("NODE_ENV", "development");
+    await expect(register()).resolves.toBeUndefined();
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("NEXT_RUNTIME", "edge");
+    await expect(register()).resolves.toBeUndefined();
+    expect(exit).not.toHaveBeenCalled();
+    exit.mockRestore();
   });
 
   it.each([
-    "postgresql://app@db.example.com:5432/hub",
-    "postgresql://app@db.example.com:5432/hub?sslmode=disable",
-    "postgresql://app@db.example.com:5432/hub?sslmode=prefer",
-    "postgresql://app@10.0.0.12/hub?schema=public",
-  ])("base distante sans TLS obligatoire refusée : %s", (url) => {
-    vi.stubEnv("DATABASE_URL", url);
-    expect(() => register()).toThrow(/DATABASE_URL/);
+    ["AUTH_SECRET", "court", /AUTH_SECRET/],
+    ["APP_URL", "http://hub.example.com", /APP_URL/],
+    ["AUTH_MICROSOFT_ENTRA_ID_SECRET", "", /SSO Entra ID/],
+  ])("%s invalide : démarrage refusé", (name, value, message) => {
+    vi.stubEnv(name, value);
+    expect(() => checkProductionConfig()).toThrow(message);
+  });
+});
+
+describe("E8-SEC-13 : configuration refusée, le processus s'arrête au lieu de répondre 500", () => {
+  it("register() journalise les problèmes (sans valeurs) et arrête le processus (code 1)", async () => {
+    const exit = vi.spyOn(process, "exit").mockImplementation((() => undefined) as never);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubEnv("AUTH_SECRET", "secret-trop-court");
+    vi.stubEnv("BACKEND_URL", "http://backend.internal:8080");
+    await expect(register()).resolves.toBeUndefined();
+    expect(exit).toHaveBeenCalledWith(1);
+    const logged = String(error.mock.calls[0]?.[0]);
+    expect(logged).toMatch(/Configuration de production invalide/);
+    expect(logged).toMatch(/AUTH_SECRET/);
+    expect(logged).toMatch(/BACKEND_URL/);
+    expect(logged).not.toContain("secret-trop-court");
+    expect(logged).not.toContain("backend.internal");
+    exit.mockRestore();
+    error.mockRestore();
   });
 
-  it.each(["postgresql://app@localhost:5432/hub", "postgresql://app@127.0.0.1/hub", "postgresql://app@[::1]/hub"])(
-    "base locale sans TLS acceptée : %s",
+  it("configuration valide : le serveur démarre", async () => {
+    const exit = vi.spyOn(process, "exit").mockImplementation((() => undefined) as never);
+    await register();
+    expect(exit).not.toHaveBeenCalled();
+    exit.mockRestore();
+  });
+});
+
+describe("ADR-0030 : portée de l'API obligatoire", () => {
+  it("portée absente ou illisible : démarrage refusé", () => {
+    for (const scope of ["", "access_as_user", "api://freelance-hub"]) {
+      vi.stubEnv("BACKEND_API_SCOPE", scope);
+      expect(() => checkProductionConfig()).toThrow(/BACKEND_API_SCOPE/);
+    }
+  });
+});
+
+describe("SEC-11 : jetons transmis au backend Spring uniquement sur une liaison chiffrée", () => {
+  it.each([
+    "https://api.example.com",
+    "https://10.0.0.12:8443/",
+    "http://localhost:8080",
+    "http://127.0.0.1:8080",
+    "http://[::1]:8080",
+  ])("HTTPS ou hôte local accepté : %s", (url) => {
+    vi.stubEnv("BACKEND_URL", url);
+    expect(() => checkProductionConfig()).not.toThrow();
+  });
+
+  it.each(["http://api.example.com", "http://10.0.0.12:8080", "http://backend:8080"])(
+    "hôte distant en clair refusé : %s",
     (url) => {
-      vi.stubEnv("DATABASE_URL", url);
-      expect(() => register()).not.toThrow();
+      vi.stubEnv("BACKEND_URL", url);
+      expect(() => checkProductionConfig()).toThrow(/BACKEND_URL/);
     },
   );
 
-  it("réseau privé de confiance explicitement déclaré (DATABASE_ALLOW_PLAINTEXT=true)", () => {
-    vi.stubEnv("DATABASE_URL", "postgresql://app@db:5432/hub");
-    vi.stubEnv("DATABASE_ALLOW_PLAINTEXT", "true");
-    expect(() => register()).not.toThrow();
-  });
-});
-
-describe("SEC-02 : rôle de connexion sans privilège en production", () => {
-  beforeEach(() => {
-    for (const [k, v] of Object.entries(VALID)) vi.stubEnv(k, v);
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-  });
-  afterEach(() => {
-    vi.unstubAllEnvs();
-    dbRole = { rolsuper: false, owned: 0 };
+  it.each(["", "backend:8080", "ftp://api.example.com"])("URL absente ou illisible refusée : %j", (url) => {
+    vi.stubEnv("BACKEND_URL", url);
+    expect(() => checkProductionConfig()).toThrow(/BACKEND_URL/);
   });
 
-  it("rôle applicatif (fh_app) : démarrage autorisé", async () => {
-    dbRole = { rolsuper: false, owned: 0 };
-    await expect(register()).resolves.toBeUndefined();
-  });
-
-  it("superutilisateur : démarrage refusé", async () => {
-    dbRole = { rolsuper: true, owned: 0 };
-    await expect(register()).rejects.toThrow(/superutilisateur ou propriétaire/);
-  });
-
-  it("propriétaire des tables : démarrage refusé", async () => {
-    dbRole = { rolsuper: false, owned: 12 };
-    await expect(register()).rejects.toThrow(/superutilisateur ou propriétaire/);
-  });
-
-  it.each([
-    ["membre d'un rôle superutilisateur", { super_member: true }],
-    ["membre du propriétaire des tables (SET ROLE possible)", { owner_member: true }],
-    ["membre de fh_retention (échappatoire des verrous)", { retention_member: true }],
-  ])("privilège hérité refusé : %s", async (_label, flags) => {
-    dbRole = { rolsuper: false, owned: 0, ...flags };
-    await expect(register()).rejects.toThrow(/superutilisateur ou propriétaire/);
-  });
-
-  it("base injoignable : avertissement, pas de blocage", async () => {
-    dbRole = new Error("ECONNREFUSED");
-    await expect(register()).resolves.toBeUndefined();
-    expect(console.warn).toHaveBeenCalled();
-  });
-});
-
-describe("ADR-0030 : module identity sur Spring, portée de l'API obligatoire", () => {
-  beforeEach(() => {
-    for (const [k, v] of Object.entries(VALID)) vi.stubEnv(k, v);
-  });
-  afterEach(() => vi.unstubAllEnvs());
-
-  it("BACKEND_IDENTITY=spring sans portée lisible : démarrage refusé", () => {
-    vi.stubEnv("BACKEND_IDENTITY", "spring");
-    for (const scope of ["", "access_as_user", "api://freelance-hub"]) {
-      vi.stubEnv("BACKEND_API_SCOPE", scope);
-      expect(() => register()).toThrow(/BACKEND_API_SCOPE/);
-    }
-  });
-
-  it("BACKEND_IDENTITY=spring avec la portée : démarrage autorisé ; module local : portée facultative", () => {
-    vi.stubEnv("BACKEND_IDENTITY", "spring");
-    vi.stubEnv("BACKEND_API_SCOPE", "api://freelance-hub/access_as_user");
-    expect(() => register()).not.toThrow();
-    vi.stubEnv("BACKEND_IDENTITY", "");
-    vi.stubEnv("BACKEND_API_SCOPE", "");
-    expect(() => register()).not.toThrow();
+  it("réseau privé de confiance explicitement déclaré (BACKEND_ALLOW_PLAINTEXT=true)", () => {
+    vi.stubEnv("BACKEND_URL", "http://backend:8080");
+    vi.stubEnv("BACKEND_ALLOW_PLAINTEXT", "true");
+    expect(() => checkProductionConfig()).not.toThrow();
   });
 });

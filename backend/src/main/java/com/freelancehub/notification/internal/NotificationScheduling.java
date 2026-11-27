@@ -16,12 +16,13 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
- * Tâches planifiées du module, actives seulement quand il est basculé ({@code freelancehub.notification.enabled},
- * en même temps que {@code BACKEND_NOTIFICATION=spring} côté Next.js) : reprise des publications en échec et relances.
- * ShedLock (table {@code shedlock}, V14, heure de la base) : une seule instance exécute chaque tâche à la fois.
+ * Tâches planifiées du module : reprise des publications en échec et relances. Actives par défaut (Spring est le seul
+ * expéditeur depuis E8b) ; {@code freelancehub.notification.enabled=false} les retire avec les écouteurs (tests, profils
+ * migrate et retention ; refusé en production). ShedLock (table {@code shedlock}, V14, heure de la base) : une seule
+ * instance exécute chaque tâche à la fois.
  */
 @Configuration(proxyBeanMethods = false)
-@ConditionalOnBooleanProperty("freelancehub.notification.enabled")
+@ConditionalOnBooleanProperty(name = "freelancehub.notification.enabled", matchIfMissing = true)
 @EnableScheduling
 @EnableSchedulerLock(defaultLockAtMostFor = "PT10M")
 class NotificationScheduling {
@@ -39,15 +40,15 @@ class NotificationScheduling {
     /** État au démarrage, sans aucune valeur de configuration (invariant 10). */
     @Bean
     ApplicationRunner notificationStatus(Mailer mailer,
-                                         @Value("${freelancehub.notification.reminders.enabled:false}") boolean reminders,
+                                         @Value("${freelancehub.notification.reminders.enabled:true}") boolean reminders,
                                          @Value("${freelancehub.notification.reminders.cron:0 0 8 * * *}") String cron) {
         return (ApplicationArguments args) -> {
             log.info("[notification] E-mails envoyés par Spring après commit (envoi : {}) ; relances {}", mailer.mode(),
                     !reminders ? "désactivées" : "-".equals(cron.trim()) ? "sans planification (cron « - »)"
                             : "planifiées (" + cron + ", Africa/Casablanca)");
             if (!reminders)
-                log.warn("[notification] Relances désactivées : avec BACKEND_NOTIFICATION=spring, la route Next.js "
-                        + "/api/cron/reminders ne les envoie plus. Activer freelancehub.notification.reminders.enabled.");
+                log.warn("[notification] Relances désactivées (freelancehub.notification.reminders.enabled=false) : "
+                        + "aucun rappel J-3 ni avis de retard ne sera envoyé, Spring étant le seul à les envoyer.");
         };
     }
 }

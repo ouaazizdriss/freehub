@@ -189,23 +189,40 @@ def parse(md, width, base_dir=Path("."), max_height=150 * mm):
     return story
 
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def source_label(src, source_name=None):
+    """Chemin affiché en pied de page : relatif au dépôt (docs/architecture/…, security/…)."""
+    if source_name:
+        return f"docs/architecture/{source_name}"
+    path = Path(src).resolve()
+    try:
+        return path.relative_to(REPO_ROOT).as_posix()
+    except ValueError:
+        return path.name
+
+
 def convert(src, out, source_name=None):
     md = Path(src).read_text(encoding="utf-8")
     title_line = next((l[2:].strip() for l in md.splitlines() if l.startswith("# ")), Path(src).stem)
     page_w, page_h = landscape(A4)
     margin = 14 * mm
     width = page_w - 2 * margin
+    shown = source_label(src, source_name)
+    architecture = shown.startswith("docs/architecture/")
 
     def footer(c, d):
         c.saveState()
         c.setFont("DV", 7.5); c.setFillColor(MUTED)
-        c.drawString(margin, 8 * mm, f"Freelance Hub · {title_line} · source : docs/architecture/{source_name or Path(src).name}")
+        c.drawString(margin, 8 * mm, f"Freelance Hub · {title_line} · source : {shown}")
         c.drawRightString(page_w - margin, 8 * mm, f"Page {d.page}")
         c.restoreState()
 
     doc = SimpleDocTemplate(str(out), pagesize=landscape(A4), leftMargin=margin, rightMargin=margin,
                             topMargin=12 * mm, bottomMargin=15 * mm, title=title_line,
-                            author="Architecture logicielle — Freelance Hub", subject="Document d'architecture")
+                            author="Architecture logicielle — Freelance Hub" if architecture else "Freelance Hub",
+                            subject="Document d'architecture" if architecture else "Document du projet Freelance Hub")
     doc.build(parse(md, width, Path(src).parent, page_h - 45 * mm), onFirstPage=footer, onLaterPages=footer)
 
 

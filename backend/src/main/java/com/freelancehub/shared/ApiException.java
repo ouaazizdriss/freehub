@@ -114,4 +114,14 @@ public abstract sealed class ApiException extends RuntimeException {
             super(429, "/problems/rate-limited", "Trop de requêtes", "Trop de requêtes : réessayez dans quelques minutes.");
         }
     }
+
+    /**
+     * Capacité du serveur momentanément atteinte (traitements coûteux en mémoire bornés, E8-SEC-05) : 503 avec
+     * {@code Retry-After}, à réessayer dans quelques secondes. Distinct de {@link RateLimited} (quota de l'appelant).
+     */
+    public static final class Busy extends ApiException {
+        public Busy(String detail) {
+            super(503, "/problems/busy", "Service occupé", detail);
+        }
+    }
 }

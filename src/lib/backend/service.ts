@@ -2,7 +2,8 @@ import "server-only";
 import { SignJWT } from "jose";
 import { tenantFromIssuer } from "@/lib/auth/entra";
 import { serviceScope } from "./scope";
-import { BackendAuthError, DEV_AUDIENCE, DEV_ISSUER, devTokensAllowed } from "./token";
+import { BackendAuthError } from "./auth-error";
+import { DEV_AUDIENCE, DEV_ISSUER, devTokensAllowed } from "./token";
 
 /**
  * Jeton du canal service (ADR-0030) : Next.js appelle Spring en son nom propre, sans utilisateur

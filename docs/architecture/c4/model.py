@@ -104,10 +104,12 @@ el("verifier", "Tiers vérificateur", "external_person",
 el("hub", "Freelance Hub", "system",
    "CRA mensuel, circuit de validation, PDF scellé avec code d'authenticité, référentiel, absences, pilotage.")
 el("entra", "Microsoft Entra ID", "external_system",
-   "Annuaire de l'entreprise : authentification OpenID Connect (tenant unique), jetons d'accès de l'API.",
-   tech="OpenID Connect, OAuth 2", source="src/auth.ts, ADR-0003, ADR-0025")
-el("smtp", "Relais SMTP", "external_system", "Envoi des e-mails (relances, décisions, absences). Fournisseur à choisir (Q-04).",
-   tech="SMTP + TLS", status="À décider", source="src/lib/notify.ts")
+   "Annuaire de l'entreprise : authentification OpenID Connect (tenant unique), jetons d'accès de l'API, jeton "
+   "d'application du canal service.",
+   tech="OpenID Connect, OAuth 2", source="src/auth.ts, ADR-0003, ADR-0025, ADR-0030")
+el("smtp", "Relais SMTP", "external_system", "Envoi des e-mails (relances, décisions, absences, liaison de compte). "
+   "Fournisseur à choisir (Q-04).",
+   tech="SMTP + TLS", status="À décider", source="backend/…/notification/internal/Mailer.java")
 el("erp", "ERP / SIRH / comptabilité", "external_system",
    "Hors périmètre : reçoit l'export Excel mensuel à la main (Q-12, Q-13).", tech="Fichier .xlsx", status="À décider")
 
@@ -115,27 +117,25 @@ el("erp", "ERP / SIRH / comptabilité", "external_system",
 el("browser", "Navigateur", "container", "Pages rendues par Next.js ; copie hors ligne de la saisie (localStorage).",
    tech="HTML, React 19", source="src/components/cra")
 el("web", "Application web", "container",
-   "Pages (App Router), Server Actions et routes de fichiers. Session Auth.js. Aiguille chaque module vers Spring "
-   "(BACKEND_<MODULE>=spring) ou vers son implémentation Prisma historique.",
-   tech="Node.js 24, Next.js 16, Auth.js v5", source="src/app, src/lib/backend/modules.ts")
+   "Interface : pages (App Router), Server Actions et routes de fichiers ; session Auth.js. Aucun accès aux données : "
+   "chaque lecture et écriture passe par l'API, avec le jeton de l'utilisateur ou un jeton de service (ADR-0030).",
+   tech="Node.js 24, Next.js 16, Auth.js v5", source="src/app, src/lib/backend, Dockerfile")
 el("api", "API métier", "container",
-   "Monolithe modulaire : 13 modules vérifiés. Serveur de ressources (jeton Bearer), API REST JSON, "
-   "erreurs RFC 9457, scellement, documents PDF/Excel, journal d'audit.",
-   tech="Java 21 (cible 25), Spring Boot 4.1, Spring Modulith 2.1", source="backend/")
+   "Monolithe modulaire, seul propriétaire des données : 13 modules vérifiés. Serveur de ressources (jeton Bearer), "
+   "API REST JSON, erreurs RFC 9457, scellement, documents PDF/Excel, e-mails, relances planifiées, journal d'audit.",
+   tech="Java 21 (cible 25), Spring Boot 4.1, Spring Modulith 2.1", source="backend/, backend/Dockerfile")
 el("db", "Base de données", "database",
-   "Schéma unique partagé : référentiel, CRA, audit, limites de débit, registre d'événements. Verrous des CRA par "
-   "triggers ; rôles fh_app, fh_rw, fh_retention.",
-   tech="PostgreSQL 16", source="prisma/schema.prisma, prisma/roles.sql, backend/…/db/migration")
+   "Schéma unique : référentiel, CRA, audit, limites de débit, registre d'événements, verrous ShedLock. Verrous des "
+   "CRA par triggers ; rôles fh_app, fh_rw, fh_retention.",
+   tech="PostgreSQL 16", source="backend/src/main/resources/db/migration (V1–V17), backend/db/roles.sql")
 el("files", "Stockage de fichiers", "database",
    "Signatures et pièces justificatives, clés aléatoires. Disque local aujourd'hui ; stockage objet en production (Q-23).",
    tech="Système de fichiers (STORAGE_DIR) → S3 / Azure Blob", status="Constaté (local) ; cible À décider",
-   source="src/lib/storage.ts, platform/FileStorage")
-el("scheduler", "Planificateur externe", "container",
-   "Appelle chaque jour la route des relances ; lance la purge mensuelle. Disparaît en cible (tâches internes à l'API).",
-   tech="cron / Azure Logic App", source="src/app/api/cron/reminders/route.ts")
-el("ops", "Image d'exploitation", "container",
-   "Migrations (Prisma aujourd'hui, Flyway en cible, rôle propriétaire) et purge de rétention (rôle fh_retention).",
-   tech="Node.js + Prisma CLI ; Java + Flyway", source="Dockerfile (cible ops), scripts/retention.ts")
+   source="platform/FileStorage, platform/internal/LocalFileStorage")
+el("ops", "Commandes d'exploitation", "container",
+   "Le jar de l'API lancé avec un autre profil : migrations Flyway (profil migrate, rôle propriétaire) et purge RGPD "
+   "mensuelle (profil retention, rôle fh_retention, simulation par défaut).",
+   tech="Java 21, Spring Boot (profils migrate / retention)", source="backend/Dockerfile, backend/README.md, ADR-0031")
 
 # Infrastructure (vues de déploiement uniquement)
 el("proxy", "Terminaison TLS", "node", "TLS 1.2+, HSTS, en-têtes de sécurité, transmet X-Forwarded-For.",
@@ -145,8 +145,9 @@ el("vault", "Secrets", "node", "AUTH_SECRET, AUTH_CODE_SECRET et anciens secrets
 
 # Niveau 3 — composants de l'API (modules Spring Modulith)
 MOD = {
-    "identity": ("identity", "Compte relu en base à chaque requête (jeton Entra ou local), /api/identity/me, déconnexion. API Accounts.",
-                 "identity/Accounts.java"),
+    "identity": ("identity", "Compte relu en base à chaque requête, connexion Entra et de démo (ADR-0030), /api/identity/me, "
+                 "déconnexion et révocation par le canal service. API Accounts.",
+                 "identity/internal/SignIn.java"),
     "calendar": ("calendar", "Jours fériés par pays, jours ouvrés. API Holidays, BusinessCalendar.", "calendar/Holidays.java"),
     "referential": ("referential", "Freelances, missions, BC, contrats ; désactivation via identity. API Referential.",
                     "referential/Referential.java"),
@@ -158,21 +159,22 @@ MOD = {
                   "timesheet/SealedTimesheets.java"),
     "documents": ("documents", "PDF une page (PDFBox, Code 128), Excel (POI), export mensuel, vérification publique.",
                   "documents/internal/DocumentsController.java"),
-    "audit": ("audit", "Écrit AuditLog dans la transaction de l'émetteur (Auditable, SecurityEvent).",
+    "audit": ("audit", "Écrit AuditLog dans la transaction de l'émetteur (Auditable, SecurityEvent) ; reçoit les événements "
+              "de sécurité détectés par l'application web (canal service, liste fermée).",
               "audit/internal/AuditJournal.java"),
-    "notification": ("notification", "E-mails après validation de la transaction, relances planifiées (étape E6).",
-                     "notification/package-info.java"),
-    "reporting": ("reporting", "Pilotage et alertes sur des vues SQL en lecture seule (étape E7).", "db/migration/V13"),
-    "gdpr": ("gdpr", "Export RGPD, purge par le contrat Purgeable (étape E7).", "shared/Purgeable.java"),
+    "notification": ("notification", "E-mails après validation de la transaction (registre d'événements, reprise), "
+                     "relances quotidiennes (ShedLock).", "notification/internal/MailListeners.java"),
+    "reporting": ("reporting", "Tableau de bord et alertes sur des vues SQL en lecture seule (V13, V15).",
+                  "reporting/internal/Dashboards.java"),
+    "gdpr": ("gdpr", "Export RGPD composé des API des modules ; purge par commande d'exploitation (Purgeable, "
+             "fh_retention, ADR-0031).", "gdpr/internal/RetentionPurge.java"),
     "platform": ("platform", "Sécurité (chaîne de filtres, JWT), erreurs RFC 9457, limites de débit, stockage, contrôles de démarrage.",
                  "platform/internal/SecurityConfig.java"),
     "shared": ("shared", "Types partagés (module ouvert) : CurrentUser, Role, ApiException, Auditable, Ids, Secrets.",
                "shared/"),
 }
-PENDING = {"notification", "reporting", "gdpr"}
 for key, (name, desc, src) in MOD.items():
     el(f"m_{key}", name, "component", desc, tech="Module Spring Modulith",
-       status="Proposé (étape E6/E7)" if key in PENDING else "Constaté",
        source="backend/src/main/java/com/freelancehub/" + src, parent="api")
 
 DEPS = {  # allowedDependencies réels (package-info.java), hors shared
@@ -180,12 +182,12 @@ DEPS = {  # allowedDependencies réels (package-info.java), hors shared
     "calendar": [],
     "compliance": ["platform", "calendar", "referential"],
     "documents": ["platform", "compliance", "timesheet"],
-    "gdpr": ["platform", "identity", "referential", "timesheet", "audit"],
+    "gdpr": ["platform", "identity", "referential", "timesheet", "audit", "absence", "compliance", "notification"],
     "identity": ["platform"],
-    "notification": ["platform", "identity", "calendar", "referential", "timesheet"],
+    "notification": ["platform", "identity", "calendar", "referential", "timesheet", "absence"],
     "platform": [],
     "referential": ["platform", "identity", "calendar"],
-    "reporting": ["platform", "calendar"],
+    "reporting": ["platform", "calendar", "referential"],
     "timesheet": ["platform", "calendar", "referential", "compliance", "absence"],
     "audit": [],
 }
@@ -194,18 +196,21 @@ DEPS = {  # allowedDependencies réels (package-info.java), hors shared
 for cid, name, desc, tech, src in [
     ("w_pages", "Pages et mise en page", "Écrans par rôle (CRA, validation, référentiel, absences, pilotage, vérification).",
      "React Server Components", "src/app/(app), src/app/verify"),
-    ("w_actions", "Server Actions", "16 mutations métier : autorisation d'abord (requireRole), entrée validée par Zod.",
+    ("w_actions", "Server Actions", "16 mutations métier : autorisation d'abord (requireRole), entrée validée par Zod, "
+     "appel de l'API, erreurs RFC 9457 traduites en messages.",
      "Next.js Server Actions", "src/app/(app)/**/actions.ts"),
-    ("w_routes", "Routes de fichiers et d'automatisation", "PDF, Excel, export mensuel, pièces, signature, export RGPD, relances.",
-     "Route Handlers", "src/app/api/**/route.ts"),
-    ("w_auth", "Authentification et DAL", "Auth.js (Entra ID, connexion de démo locale), session JWT révocable, getCurrentUser.",
-     "Auth.js v5", "src/auth.ts, src/lib/auth/dal.ts"),
-    ("w_switch", "Aiguillage et client backend", "usesSpring(module), jeton Bearer (Entra ou local), appels REST, erreurs RFC 9457.",
+    ("w_routes", "Routes de fichiers", "PDF, Excel, export mensuel, pièces, signature, export RGPD : refus intersite et "
+     "rôle d'abord, puis relais de la réponse de l'API.",
+     "Route Handlers", "src/app/api/**/route.ts, src/lib/documents"),
+    ("w_auth", "Authentification et DAL", "Auth.js (Entra ID ; connexion de démo hors production), connexion et révocation "
+     "par l'API (ADR-0030), session JWT révocable, compte relu par /api/identity/me.",
+     "Auth.js v5", "src/auth.ts, src/lib/auth/"),
+    ("w_client", "Client de l'API", "backend() et backendFile() : jeton de l'utilisateur (Entra renouvelé, ou local en "
+     "développement), jeton de service pour /api/internal, adresse du client (X-Client-IP), erreurs RFC 9457.",
      "fetch, jose", "src/lib/backend/"),
-    ("w_legacy", "Accès Prisma historique", "Requêtes, règles de domaine et génération de documents TypeScript, actives quand le module n'est pas basculé.",
-     "Prisma 7, pdfkit, exceljs", "src/lib/queries, src/lib/domain, src/lib/documents"),
-    ("w_notify", "Envoi d'e-mails", "Relances et notifications tant que BACKEND_NOTIFICATION n'est pas « spring ».",
-     "Nodemailer", "src/lib/notify.ts"),
+    ("w_queries", "Lectures et règles d'affichage", "Lectures des pages par l'API ; calendrier, éditeur de CRA et statuts "
+     "côté interface (aucune règle métier décisive).",
+     "TypeScript", "src/lib/queries, src/lib/domain"),
 ]:
     el(cid, name, "component", desc, tech=tech, source=src, parent="web")
 
@@ -222,7 +227,7 @@ for cid, name, desc, src in [
     ("c_codes", "AuthCodes", "SHA-256 du contenu, HMAC-SHA256, base32 Crockford, CRA-MMAA-PO-clé ; comparaison à temps constant.",
      "timesheet/internal/sealing/AuthCodes.java"),
     ("c_storage", "FileStorage", "Lecture de l'image de signature pour son empreinte.", "platform/FileStorage.java"),
-    ("c_golden", "Golden tests", "10 cas produits par le TypeScript + recalcul des codes réels (4/4).",
+    ("c_golden", "Golden tests", "10 cas produits par l'implémentation TypeScript d'origine, figés depuis E8 ; recalcul des codes réels (4/4).",
      "test/…/SealingGoldenTest.java, RealCodesGoldenIT.java"),
 ]:
     el(cid, name, "code", desc, tech="Java", source="backend/src/main/java/com/freelancehub/" + src if not src.startswith("test") else "backend/src/" + src)
@@ -242,31 +247,26 @@ for p in ["freelance", "manager", "admin", "finance"]:
     rel(p, "browser", "Utilise", "")
 rel("verifier", "browser", "Ouvre /verify/{code}", "")
 rel("browser", "web", "Pages, Server Actions, téléchargements", "HTTPS")
-rel("web", "entra", "Connexion OIDC ; jeton d'accès de l'API (portée dédiée)", "OpenID Connect")
-rel("web", "api", "Appels REST des modules basculés, jeton Bearer de l'utilisateur", "HTTPS, JSON (réseau privé)")
-rel("web", "db", "Lit et écrit (modules non basculés)", "SQL via Prisma, rôle fh_app")
-rel("web", "files", "Lit et écrit (modules non basculés)", "Fichiers")
-rel("web", "smtp", "E-mails (tant que notification n'est pas basculé)", "SMTP")
-rel("api", "entra", "Clés publiques de signature des jetons", "HTTPS (JWKS)")
-rel("api", "db", "Lit et écrit ; registre d'événements", "SQL via JDBC, rôle fh_app")
+rel("web", "entra", "Connexion OIDC, jeton d'accès de l'API (portée dédiée) ; jeton d'application du canal service",
+    "OpenID Connect, OAuth 2 (client credentials)")
+rel("web", "api", "Toutes les lectures et écritures (jeton de l'utilisateur) ; connexion, révocation et événements "
+    "de sécurité (canal service)", "HTTPS, JSON (réseau privé)")
+rel("api", "entra", "Clés publiques de signature : jetons d'accès, d'identité et de service", "HTTPS (JWKS)")
+rel("api", "db", "Lit et écrit ; registre d'événements ; verrous ShedLock", "SQL via JDBC, rôle fh_app")
 rel("api", "files", "Lit et écrit signatures et pièces", "Fichiers / API objet")
-rel("api", "smtp", "E-mails après validation de la transaction (E6)", "SMTP", status="Proposé")
-rel("scheduler", "web", "Relances quotidiennes", "HTTPS, Bearer CRON_SECRET")
-rel("ops", "db", "Migrations ; purge mensuelle", "SQL, rôle propriétaire / fh_retention")
+rel("api", "smtp", "E-mails après validation de la transaction ; relances quotidiennes", "SMTP + STARTTLS")
+rel("ops", "db", "Migrations Flyway ; purge mensuelle (simulation, puis --apply)", "SQL, rôle propriétaire / fh_retention")
+rel("ops", "files", "Purge : fichiers expirés ou orphelins, après validation", "Fichiers")
 
 # Composants web
 rel("w_pages", "w_auth", "Session et rôle", "")
-rel("w_pages", "w_switch", "Lectures (module basculé)", "")
-rel("w_pages", "w_legacy", "Lectures (module non basculé)", "")
+rel("w_pages", "w_queries", "Lectures de la page", "")
+rel("w_queries", "w_client", "GET /api/…", "")
 rel("w_actions", "w_auth", "requireRole() d'abord", "")
-rel("w_actions", "w_switch", "Mutations (module basculé)", "")
-rel("w_actions", "w_legacy", "Mutations (module non basculé)", "")
-rel("w_actions", "w_notify", "E-mails après la réponse", "")
+rel("w_actions", "w_client", "Mutations", "")
 rel("w_routes", "w_auth", "authorize() : intersite, rôle", "")
-rel("w_routes", "w_switch", "Fichiers (module basculé)", "")
-rel("w_routes", "w_legacy", "Fichiers (module non basculé)", "")
-rel("w_auth", "w_switch", "Compte via /api/identity/me (identity basculé)", "")
-rel("w_auth", "w_legacy", "Compte via Prisma (identity non basculé)", "")
+rel("w_routes", "w_client", "Fichiers relayés", "")
+rel("w_auth", "w_client", "Compte, connexion, révocation, événements de sécurité", "")
 
 # Code du scellement
 rel("c_api", "c_sealer", "Scelle à la volée les anciens CRA", "")
@@ -362,35 +362,31 @@ PEOPLE = ["freelance", "manager", "admin", "finance"]
 
 VIEWS = [
     View("1-contexte", "Contexte système", "Niveau 1", PEOPLE + ["verifier", "hub", "entra", "smtp", "erp"]),
-    View("2-conteneurs-coexistence", "Conteneurs — coexistence (état actuel de la migration)", "Niveau 2",
-         ["browser", "web", "api", "db", "files", "scheduler", "ops", "entra", "smtp"],
-         boundaries={"Freelance Hub": ["browser", "web", "api", "db", "files", "scheduler", "ops"]}, rankdir="TB"),
-    View("3-conteneurs-cible", "Conteneurs — cible après E8", "Niveau 2",
+    View("2-conteneurs", "Conteneurs", "Niveau 2",
          ["browser", "web", "api", "db", "files", "ops", "entra", "smtp"],
-         boundaries={"Freelance Hub (cible)": ["browser", "web", "api", "db", "files", "ops"]},
-         rels=[("browser", "web"), ("web", "entra"), ("web", "api"), ("api", "entra"), ("api", "db"),
-               ("api", "files"), ("api", "smtp"), ("ops", "db")], rankdir="TB"),
-    View("4-composants-api", "Composants de l'API métier (modules Spring Modulith)", "Niveau 3",
-         [f"m_{k}" for k in MOD if k != "shared"] + ["web", "db", "files", "smtp", "entra"],
+         boundaries={"Freelance Hub": ["browser", "web", "api", "db", "files", "ops"]}, rankdir="TB"),
+    View("3-composants-api", "Composants de l'API métier (modules Spring Modulith)", "Niveau 3",
+         [f"m_{k}" for k in MOD if k != "shared"] + ["web", "ops", "db", "files", "smtp", "entra"],
          boundaries={"API métier [Spring Boot 4.1, Spring Modulith 2.1]": [f"m_{k}" for k in MOD if k != "shared"]},
          rankdir="TB", rels=[],
          extra_rels=[Rel(f"m_{k}", f"m_{d}", "API" if d != "platform" else "sécurité, stockage, débit", "",
                          dashed=d == "platform") for k, ds in DEPS.items() for d in ds]
-         + [Rel("web", "m_identity", "Jeton Bearer", "HTTPS"), Rel("web", "m_timesheet", "REST", "HTTPS"),
-            Rel("web", "m_documents", "Fichiers", "HTTPS"),
+         + [Rel("web", "m_identity", "Connexion, compte, révocation", "HTTPS"), Rel("web", "m_timesheet", "REST", "HTTPS"),
+            Rel("web", "m_documents", "Fichiers", "HTTPS"), Rel("web", "m_audit", "Événements de sécurité (service)", "HTTPS"),
+            Rel("ops", "m_gdpr", "Profil retention", ""),
             Rel("m_platform", "entra", "JWKS", "HTTPS"), Rel("m_platform", "files", "Fichiers", ""),
             Rel("m_timesheet", "db", "SQL", "JDBC"), Rel("m_audit", "db", "AuditLog", "JDBC"),
-            Rel("m_notification", "smtp", "E-mails", "SMTP", status="Proposé")],
+            Rel("m_notification", "smtp", "E-mails", "SMTP")],
          size="11,9"),
-    View("5-composants-web", "Composants de l'application web (Next.js)", "Niveau 3",
-         ["browser", "w_pages", "w_actions", "w_routes", "w_auth", "w_switch", "w_legacy", "w_notify", "api", "db", "entra", "smtp"],
-         boundaries={"Application web [Next.js 16]": ["w_pages", "w_actions", "w_routes", "w_auth", "w_switch",
-                                                      "w_legacy", "w_notify"]}, rankdir="TB",
+    View("4-composants-web", "Composants de l'application web (Next.js)", "Niveau 3",
+         ["browser", "w_pages", "w_actions", "w_routes", "w_auth", "w_client", "w_queries", "api", "entra"],
+         boundaries={"Application web [Next.js 16]": ["w_pages", "w_actions", "w_routes", "w_auth", "w_client",
+                                                      "w_queries"]}, rankdir="TB",
          extra_rels=[Rel("browser", "w_pages", "Navigation", "HTTPS"), Rel("browser", "w_actions", "Formulaires", "POST"),
                      Rel("browser", "w_routes", "Téléchargements", "HTTPS"),
-                     Rel("w_switch", "api", "REST, Bearer", "HTTPS"), Rel("w_legacy", "db", "SQL", "Prisma"),
-                     Rel("w_auth", "entra", "OIDC", "HTTPS"), Rel("w_notify", "smtp", "E-mails", "SMTP")]),
-    View("6-code-scellement", "Code — scellement et code d'authenticité", "Niveau 4",
+                     Rel("w_client", "api", "REST, Bearer (utilisateur ou service)", "HTTPS"),
+                     Rel("w_auth", "entra", "OIDC ; client credentials", "HTTPS")]),
+    View("5-code-scellement", "Code — scellement et code d'authenticité", "Niveau 4",
          ["c_api", "c_sealer", "c_content", "c_json", "c_codes", "c_storage", "c_golden"], rankdir="TB"),
 ]
 
@@ -400,18 +396,19 @@ def steps(*items):
 
 
 VIEWS += [
-    View("7-dyn-soumission", "Dynamique — soumission d'un CRA (timesheet basculé)", "Dynamique",
+    View("6-dyn-soumission", "Dynamique — soumission d'un CRA", "Dynamique",
          ["freelance", "browser", "web", "api", "db", "smtp"], rels=[], rankdir="TB", compact=True,
          extra_rels=steps(
              ("freelance", "browser", "Clique « Soumettre le CRA »", ""),
              ("browser", "web", "Server Action submitTimesheet (poId, mois, version)", "HTTPS POST"),
              ("web", "api", "POST /api/timesheets/submit, jeton Bearer, version attendue", "HTTPS, JSON"),
              ("api", "db", "Verrou de la ligne, contrôles, gel des taux et totaux, statut SUBMITTED", "JDBC, transaction"),
-             ("api", "db", "Scellement (instantané, empreinte, code HMAC) + AuditLog, même transaction", "JDBC"),
-             ("api", "web", "200, ETag, avis de notification (destinataire)", "JSON"),
-             ("web", "smtp", "E-mail au manager, après la réponse (jusqu'à E6)", "SMTP"),
-             ("web", "browser", "Nouvel état du CRA (revalidation)", "HTML/RSC"))),
-    View("8-dyn-verification", "Dynamique — vérification publique d'un code", "Dynamique",
+             ("api", "db", "Scellement (instantané, empreinte, code HMAC), AuditLog et publication de "
+              "l'événement, même transaction", "JDBC"),
+             ("api", "web", "200, ETag", "JSON"),
+             ("web", "browser", "Nouvel état du CRA (revalidation)", "HTML/RSC"),
+             ("api", "smtp", "Après validation : e-mail au manager (écouteur notification, reprise si échec)", "SMTP"))),
+    View("7-dyn-verification", "Dynamique — vérification publique d'un code", "Dynamique",
          ["verifier", "browser", "web", "api", "db"], rels=[], rankdir="TB", compact=True,
          extra_rels=steps(
              ("verifier", "browser", "Saisit ou scanne le code imprimé", ""),
@@ -421,18 +418,20 @@ VIEWS += [
              ("api", "api", "Recalcul du code (secret courant puis anciens), comparaison à temps constant", ""),
              ("api", "web", "Statut (actuel / remplacé), intégrité, champs affichés", "JSON"),
              ("web", "browser", "« Document authentique » ou « version remplacée »", "HTML"))),
-    View("9-dyn-authentification", "Dynamique — connexion et appel authentifié (ADR-0025)", "Dynamique",
+    View("8-dyn-authentification", "Dynamique — connexion et appel authentifié (ADR-0025, ADR-0030)", "Dynamique",
          ["freelance", "browser", "web", "entra", "api", "db"], rels=[], rankdir="TB", compact=True,
          extra_rels=steps(
              ("freelance", "browser", "Ouvre l'application", ""),
              ("browser", "web", "/login → connexion Entra", "HTTPS"),
              ("web", "entra", "Autorisation OIDC (openid, offline_access, portée de l'API) ; jetons", "OpenID Connect"),
-             ("web", "db", "Compte lié par oid (tenant unique) ; version de session", "SQL"),
-             ("web", "browser", "Cookie de session chiffré (jeton d'accès jamais exposé)", "Set-Cookie HttpOnly"),
+             ("web", "api", "POST /api/identity/sign-in/entra : jeton d'accès (Bearer) et jeton d'identité", "HTTPS"),
+             ("api", "entra", "Clés de signature (en cache) : les deux jetons vérifiés", "JWKS"),
+             ("api", "db", "Compte par oid, ou liaison unique par e-mail ; LOGIN journalisé", "JDBC"),
+             ("api", "web", "Identifiant et version de session", "JSON"),
+             ("web", "browser", "Cookie de session chiffré (jetons jamais exposés)", "Set-Cookie HttpOnly"),
              ("browser", "web", "Requête suivante", "HTTPS"),
              ("web", "api", "Appel REST avec le jeton d'accès de l'utilisateur (renouvelé si expiré)", "HTTPS, Bearer"),
-             ("api", "entra", "Clés de signature (en cache)", "JWKS"),
-             ("api", "db", "Compte relu : actif, rôle, fiche freelance", "JDBC"))),
+             ("api", "db", "Compte relu : actif, rôle, version de session", "JDBC"))),
 ]
 
 
@@ -476,7 +475,7 @@ def deployment(key: str, title: str, tree: list, links: list[tuple[str, str, str
 
 
 def deployments():
-    deployment("10-deploiement-production", "Déploiement — production (proposé, Q-04)", [
+    deployment("9-deploiement-production", "Déploiement — production (proposé, Q-04)", [
         {"name": "Poste utilisateur", "tech": "Navigateur récent (ENF-UTIL-05)", "children": [("p_browser", "browser", "")]},
         {"name": "Hébergement UE (région à décider, Q-04 / Q-15)", "tech": "Cloud, réseau privé", "children": [
             {"name": "Frontal HTTPS", "tech": "Reverse proxy / passerelle", "children": [("p_proxy", "proxy", "")]},
@@ -485,23 +484,23 @@ def deployments():
             {"name": "PostgreSQL managé", "tech": "PITR, RPO 15 min (ENF-CONT-01)", "children": [("p_db", "db", "rôles fh_app / fh_retention / propriétaire")]},
             {"name": "Stockage objet", "tech": "Versionné, chiffré (Q-23)", "children": [("p_files", "files", "")]},
             {"name": "Coffre de secrets", "tech": "Service managé", "children": [("p_vault", "vault", "")]},
-            {"name": "Tâche d'exploitation", "tech": "Job ponctuel", "children": [("p_ops", "ops", "migrations ; purge mensuelle")]},
+            {"name": "Tâches d'exploitation", "tech": "Jobs ponctuels, image de l'API", "children": [("p_ops", "ops", "profil migrate ; profil retention (mensuel)")]},
         ]},
         {"name": "Microsoft", "tech": "SaaS", "children": [("p_entra", "entra", "")]},
         {"name": "Fournisseur e-mail", "tech": "SaaS (Q-04)", "children": [("p_smtp", "smtp", "")]},
     ], [("p_browser", "p_proxy", "HTTPS 443"), ("p_proxy", "p_web", "HTTP privé"), ("p_web", "p_vault", "secrets au démarrage"),
-        ("p_api", "p_vault", "secrets au démarrage"), ("p_web", "p_api", "HTTPS privé + Bearer"), ("p_web", "p_db", "TLS 5432 (coexistence)"),
-        ("p_api", "p_db", "TLS 5432, sslmode=verify-full"), ("p_api", "p_files", "HTTPS"), ("p_web", "p_entra", "OIDC"),
-        ("p_api", "p_entra", "JWKS"), ("p_api", "p_smtp", "SMTP TLS"), ("p_ops", "p_db", "TLS 5432")], rankdir="TB")
-    deployment("11-deploiement-developpement", "Déploiement — poste de développement et e2e", [
+        ("p_api", "p_vault", "secrets au démarrage"), ("p_web", "p_api", "HTTPS privé + Bearer"),
+        ("p_api", "p_db", "TLS 5432, sslmode=verify-full"), ("p_api", "p_files", "HTTPS"),
+        ("p_web", "p_entra", "OIDC ; client credentials"), ("p_api", "p_entra", "JWKS"), ("p_api", "p_smtp", "SMTP TLS"),
+        ("p_ops", "p_db", "TLS 5432"), ("p_ops", "p_files", "purge")], rankdir="TB")
+    deployment("10-deploiement-developpement", "Déploiement — poste de développement et e2e", [
         {"name": "Poste de développement", "tech": "Linux, Docker", "children": [
             {"name": "Docker", "tech": "docker compose", "children": [("d_db", "db", "freelance-hub-db, 127.0.0.1:5433 ; bases freelancehub, _demo, _e2e")]},
-            {"name": "Node.js 24", "tech": "next dev", "children": [("d_web", "web", "port 3000 (3300 en e2e) ; connexion de démo")]},
-            {"name": "JDK 21", "tech": "mvn spring-boot:run / java -jar", "children": [("d_api", "api", "port 8080 (8181 en e2e) ; jeton local HS256")]},
+            {"name": "Node.js 24", "tech": "next dev", "children": [("d_web", "web", "port 3000 (3300 en e2e) ; connexion de démo ; aucune URL de base")]},
+            {"name": "JDK 21", "tech": "mvn spring-boot:run / java -jar", "children": [("d_api", "api", "port 8080 (8181 en e2e) ; jeton local HS256 ; profils migrate et retention")]},
             {"name": "Système de fichiers", "tech": "STORAGE_DIR", "children": [("d_files", "files", "")]},
         ]},
-    ], [("d_web", "d_api", "HTTP + jeton local"), ("d_web", "d_db", "SQL"), ("d_api", "d_db", "JDBC"), ("d_api", "d_files", "fichiers"),
-        ("d_web", "d_files", "fichiers")], rankdir="TB")
+    ], [("d_web", "d_api", "HTTP + jeton local"), ("d_api", "d_db", "JDBC"), ("d_api", "d_files", "fichiers")], rankdir="TB")
 
 
 # ----------------------------------------------------------------------------------------------------------
@@ -602,7 +601,7 @@ def main():
     (HERE / "workspace.dsl").write_text(dsl(), encoding="utf-8")
     tpl = (HERE / "2.7-modele-c4.template.md").read_text(encoding="utf-8")
     l1 = {"freelance", "manager", "admin", "finance", "verifier", "hub", "entra", "smtp", "erp"}
-    l2 = {"browser", "web", "api", "db", "files", "scheduler", "ops", "entra", "smtp"} | set(PEOPLE) | {"verifier"}
+    l2 = {"browser", "web", "api", "db", "files", "ops", "entra", "smtp"} | set(PEOPLE) | {"verifier"}
     blocks = {
         "CATALOGUE_L1": catalogue(("person", "external_person", "system", "external_system")),
         "RELATIONS_L1": relations(l1),

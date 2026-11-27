@@ -2,7 +2,7 @@
 
 | Fiche | |
 |---|---|
-| Statut | Accepté — mis en œuvre (V1 à V13) |
+| Statut | Accepté — mis en œuvre (V1 à V17) |
 | Date | 2026-11-10 (blueprint Spring Modulith) · consignée le 2026-11-11 |
 | Décideurs | À valider avec ADR-0009 (sponsor, DSI, responsable de l'équipe) |
 | Exigences et contraintes liées | ENF-PORT-04, ENF-SEC-08 |

@@ -1,4 +1,4 @@
-import type { Role } from "@/generated/prisma/enums";
+import type { Role } from "@/lib/domain/enums";
 import { requireRole } from "@/lib/auth/dal";
 
 /**

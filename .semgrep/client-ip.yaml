@@ -4,14 +4,14 @@ rules:
     severity: ERROR
     message: >-
       En-tête d'adresse client lu directement. Les premières entrées de X-Forwarded-For (et X-Real-IP)
-      sont fournies par le client et falsifiables : utiliser clientIp() de @/lib/rate-limit, qui ne retient
+      sont fournies par le client et falsifiables : utiliser clientIp() de @/lib/client-ip, qui ne retient
       que l'entrée ajoutée par le proxy de confiance (TRUSTED_PROXY_HOPS). Cf. SEC-01.
     metadata:
       cwe: "CWE-348: Use of Less Trusted Source"
       category: security
     paths:
       exclude:
-        - src/lib/rate-limit.ts
+        - src/lib/client-ip.ts
     pattern-either:
       - pattern: $H.get("x-forwarded-for")
       - pattern: $H.get("x-real-ip")

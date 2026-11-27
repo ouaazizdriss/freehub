@@ -20,7 +20,9 @@ public class FreelanceHubApplication {
         // sinon now(), CURRENT_TIMESTAMP et les conversions JDBC décaleraient les instants par rapport à Next.js.
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
         ConfigurableApplicationContext context = SpringApplication.run(FreelanceHubApplication.class, args);
-        // Commande d'exploitation (profil retention) : la purge s'est exécutée au démarrage ; le processus s'arrête.
-        if (context.getEnvironment().matchesProfiles("retention")) System.exit(SpringApplication.exit(context));
+        // Tâches ponctuelles, lancées sans le profil prod : migrations Flyway (profil migrate) ou purge RGPD (profil
+        // retention), exécutées au démarrage ; le processus s'arrête (code 0). Un échec fait échouer le démarrage, donc
+        // le processus (code non nul).
+        if (context.getEnvironment().matchesProfiles("retention | migrate")) System.exit(SpringApplication.exit(context));
     }
 }

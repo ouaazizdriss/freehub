@@ -1,8 +1,11 @@
 import "server-only";
 import { backendFile, BackendError } from "@/lib/backend/client";
-import { tooManyRequests } from "@/lib/rate-limit";
+import { tooManyRequests } from "./http";
 
-/** Fichier servi par le backend Spring (E5), mêmes statuts que les routes Next.js : 404, 429, 400. */
+/**
+ * Fichier d'un CRA servi par le backend Spring (PDF, Excel, export mensuel) : corps et en-têtes du fichier repris tels
+ * quels (type explicite, pièce jointe ou aperçu, nosniff, no-store), statuts traduits comme avant : 404, 429, 400.
+ */
 export async function springFile(path: string): Promise<Response> {
   try {
     return await backendFile(path);

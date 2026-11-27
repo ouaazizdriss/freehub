@@ -91,7 +91,7 @@ class RetentionPurge {
     }
 
     /**
-     * Rôle de la connexion : membre de {@code fh_retention} (prisma/roles.sql), jamais un superutilisateur. Vérifié avant
+     * Rôle de la connexion : membre de {@code fh_retention} (backend/db/roles.sql), jamais un superutilisateur. Vérifié avant
      * toute lecture, en simulation comme en application.
      */
     private void verifyRole() {
@@ -102,7 +102,7 @@ class RetentionPurge {
                   FROM pg_catalog.pg_roles r WHERE r.rolname = current_user
                 """).query().singleRow();
         if (Boolean.TRUE.equals(row.get("super")) || !Boolean.TRUE.equals(row.get("retention")))
-            throw new IllegalStateException("Purge refusée : se connecter avec le rôle fh_retention (prisma/roles.sql), "
+            throw new IllegalStateException("Purge refusée : se connecter avec le rôle fh_retention (backend/db/roles.sql), "
                     + "ni superutilisateur ni rôle de l'application.");
     }
 

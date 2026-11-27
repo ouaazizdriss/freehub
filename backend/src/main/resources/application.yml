@@ -10,7 +10,7 @@ spring:
       max-file-size: 5MB
       max-request-size: 6MB
   datasource:
-    # Rôle applicatif fh_app (ni superutilisateur, ni propriétaire : prisma/roles.sql).
+    # Rôle applicatif fh_app (ni superutilisateur, ni propriétaire : backend/db/roles.sql).
     url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/freelancehub}
     username: ${DATABASE_USER:}
     password: ${DATABASE_PASSWORD:}
@@ -18,7 +18,7 @@ spring:
       # Colonnes timestamp(3) sans fuseau, en UTC comme les écritures de Prisma.
       connection-init-sql: SET TIME ZONE 'UTC'
   flyway:
-    # D8 : migrations exécutées seulement dans le profil migrate, avec le rôle propriétaire.
+    # D8 : migrations exécutées seulement par la tâche du profil migrate (application-migrate.yml), rôle propriétaire.
     enabled: false
   modulith:
     events:
@@ -32,6 +32,11 @@ spring:
       staleness:
         resubmitted: PT30M
         check-interval: PT5M
+
+server:
+  # E8-SEC-15 : interface locale par défaut (développement : le backend n'est pas joignable depuis le réseau local).
+  # L'image Docker écoute sur toutes les interfaces du conteneur (SERVER_ADDRESS=0.0.0.0, backend/Dockerfile).
+  address: ${SERVER_ADDRESS:127.0.0.1}
 
 management:
   endpoints:
@@ -48,7 +53,8 @@ management:
       enabled: false
 
 freelancehub:
-  # Stockage des fichiers (ADR-0007) : même dossier que Next.js (STORAGE_DIR, relatif au répertoire courant).
+  # Stockage des fichiers (ADR-0007) : STORAGE_DIR, relatif au répertoire courant ; mêmes dossier et clés que l'ancienne
+  # implémentation Next.js (fichiers déjà déposés lus tels quels).
   storage:
     dir: ${STORAGE_DIR:storage}
   app-url: ${APP_URL:http://localhost:3000}
@@ -57,8 +63,9 @@ freelancehub:
     entra:
       tenant-id: ${BACKEND_ENTRA_TENANT_ID:}
       audience: ${BACKEND_ENTRA_AUDIENCE:}
-      # ADR-0030 : application web Next.js (audience des jetons d'identité de la connexion, seul appelant du canal
-      # service), par défaut la même variable que Next.js ; rôle d'application exigé du jeton de service.
+      # ADR-0030 : application web Next.js, seule application appelante admise (azp ou appid des jetons d'accès : API,
+      # connexion, canal service) et audience des jetons d'identité ; absente, tout jeton Entra est refusé. Par défaut
+      # la même variable que Next.js ; rôle d'application exigé du jeton de service.
       web-client-id: ${BACKEND_ENTRA_WEB_CLIENT_ID:${AUTH_MICROSOFT_ENTRA_ID_ID:}}
       service-role: ${BACKEND_ENTRA_SERVICE_ROLE:FreelanceHub.Service}
     # Jetons locaux signés par Next.js (développement, e2e). Interdit en production (ProductionChecks).
@@ -66,18 +73,18 @@ freelancehub:
   auth-code:
     secret: ${AUTH_CODE_SECRET:}
     previous: ${AUTH_CODE_SECRET_PREVIOUS:}
-  # E-mails : mêmes variables que Next.js. SMTP_URL smtp:// (STARTTLS exigé) ou smtps:// ; vide : journal seulement,
-  # sauf en production (échec explicite, et ProductionChecks refuse le démarrage).
+  # E-mails : mêmes variables que l'ancien envoi par Next.js. SMTP_URL smtp:// (STARTTLS exigé) ou smtps:// ; vide :
+  # journal seulement, sauf en production (échec explicite, et ProductionChecks refuse le démarrage).
   mail:
     smtp-url: ${SMTP_URL:}
     from: "${MAIL_FROM:Freelance Hub <no-reply@freelancehub.local>}"
-  # E6 : e-mails après commit et relances par Spring. À activer EN MÊME TEMPS que BACKEND_NOTIFICATION=spring côté
-  # Next.js (un seul expéditeur) ; retour arrière : les deux à faux / local, puis réactiver le cron Next.js.
+  # E-mails après commit et relances : Spring est le seul expéditeur (E8b), actif par défaut. Désactivable pour les
+  # tests et les tâches ponctuelles (profils migrate et retention) ; refusé en production (ProductionChecks).
   notification:
-    enabled: ${NOTIFICATION_ENABLED:false}
+    enabled: ${NOTIFICATION_ENABLED:true}
     reminders:
-      # Remplace l'appel de POST /api/cron/reminders (qui ne relance plus quand BACKEND_NOTIFICATION=spring).
-      enabled: ${NOTIFICATION_REMINDERS_ENABLED:false}
+      # Relances J-3 et avis de retard, planifiés par Spring seul : à false, aucune relance ne part.
+      enabled: ${NOTIFICATION_REMINDERS_ENABLED:true}
       cron: "0 0 8 * * *"
     retry:
       interval: PT1M

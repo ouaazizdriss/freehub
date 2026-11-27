@@ -2,7 +2,7 @@
 
 | Fiche | |
 |---|---|
-| Statut | Accepté (rétroactif) |
+| Statut | Accepté (rétroactif) — repris dans l'API (RateLimits, mêmes clés) ; appliqué par l'API seule depuis E8 |
 | Date | 2026-11-04 (sécurité) · consignée le 2026-11-11 |
 | Décideurs | Développeur unique ; audit de sécurité |
 | Exigences et contraintes liées | ENF-SEC-05, ENF-CAP-02 |

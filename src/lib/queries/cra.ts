@@ -1,12 +1,9 @@
 import "server-only";
-import type { CurrentUser } from "@/lib/auth/dal";
-import { db } from "@/lib/db";
-import { timesheetScope } from "./validation";
-import type { TimesheetStatus } from "@/generated/prisma/client";
+import type { TimesheetStatus } from "@/lib/domain/enums";
 import { backend } from "@/lib/backend/client";
-import { usesSpring } from "@/lib/backend/modules";
 
-type SpringRow = {
+/** Ligne de CRA renvoyée par le module timesheet de Spring (liste, file de validation). */
+export type SpringRow = {
   id: string;
   purchaseOrderId: string;
   month: string;
@@ -21,7 +18,7 @@ type SpringRow = {
   missionName: string;
 };
 
-/** Ligne de la réponse Spring → même forme que la sélection Prisma. */
+/** Ligne de la réponse Spring → forme attendue par les pages (dates en `Date`, noms imbriqués). */
 export function fromSpringRow(r: SpringRow) {
   return {
     id: r.id,
@@ -38,26 +35,7 @@ export function fromSpringRow(r: SpringRow) {
   };
 }
 
-export type { SpringRow };
-
-/** CRA visibles : les siens pour un freelance, tous pour l'admin. */
-export async function listTimesheets(user: CurrentUser) {
-  if (usesSpring("timesheet")) return (await backend<SpringRow[]>("/api/timesheets")).data.map(fromSpringRow);
-  return db.timesheet.findMany({
-    where: user.role === "FREELANCE" ? { freelancer: { userId: user.id } } : timesheetScope(user),
-    orderBy: [{ month: "desc" }],
-    take: 50,
-    select: {
-      id: true,
-      purchaseOrderId: true,
-      month: true,
-      status: true,
-      totalWorkHalfDays: true,
-      totalOvertimeHours: true,
-      totalOnCall: true,
-      totalAmountCents: true,
-      freelancer: { select: { user: { select: { name: true } } } },
-      purchaseOrder: { select: { number: true, mission: { select: { name: true } } } },
-    },
-  });
+/** CRA de l'utilisateur de la session : les siens pour un freelance, ceux de son périmètre sinon (appliqué par Spring). */
+export async function listTimesheets() {
+  return (await backend<SpringRow[]>("/api/timesheets")).data.map(fromSpringRow);
 }

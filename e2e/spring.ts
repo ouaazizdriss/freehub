@@ -1,87 +1,70 @@
-import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 
 /**
- * Backend Spring pour les e2e de parité (plan 2.6, § 5.1) : E2E_SPRING=1 démarre le jar sur la base _e2e,
- * après la migration Prisma (Flyway pose sa référence à la version 11 puis applique V12+), avec le même
- * secret de jeton local que le serveur Next.js. Construire d'abord : (cd backend && mvn -q package -DskipTests).
+ * Backend Spring des e2e : seul backend de l'application (E8b). Le jar construit par
+ *   (cd backend && mvn -q package -DskipTests)
+ * migre la base _e2e (profil migrate, comme en production), puis sert l'API sur SPRING_PORT pendant la suite, avec le
+ * même secret de jeton local que le serveur Next.js. Seuls ce backend et le seed reçoivent l'URL de la base.
  */
 export const SPRING_PORT = Number(process.env.E2E_SPRING_PORT ?? 8181);
+/** Secrets locaux des e2e (jetons de développement, scellement des CRA) : jamais ceux d'un environnement réel. */
 export const DEV_TOKEN_SECRET = "e2e-dev-token-secret-0123456789-abcdefghij";
+export const AUTH_CODE_SECRET = "e2e-auth-code-secret-0123456789-abcdefghij";
 
-export const springEnabled = () => process.env.E2E_SPRING === "1";
-
-/** Modules basculés : tous, sauf E2E_SPRING_MODULES=identité,… */
-function springModules(): string[] {
-  return (
-    process.env.E2E_SPRING_MODULES ??
-    "identity,calendar,referential,absence,compliance,timesheet,documents,notification,reporting,gdpr"
-  )
-    .split(",")
-    .map((m) => m.trim())
-    .filter(Boolean);
+/** Variables transmises au serveur Next.js : l'adresse du backend et le secret des jetons locaux, rien d'autre. */
+export function springEnv(): Record<string, string> {
+  return { BACKEND_URL: `http://localhost:${SPRING_PORT}`, BACKEND_DEV_TOKEN_SECRET: DEV_TOKEN_SECRET };
 }
 
-/** Drapeaux transmis au serveur Next.js (BACKEND_<MODULE>=spring). */
-export function springEnv(): Record<string, string> {
-  if (!springEnabled()) return {};
-  const modules = springModules();
+/** Jar du backend (chemin fixe du dépôt, jamais dérivé d'une entrée utilisateur). */
+export function backendJar(): string {
+  const dir = path.resolve(__dirname, "../backend/target");
+  // nosemgrep: fs-outside-storage-module
+  const jar = existsSync(dir) ? readdirSync(dir).find((f) => /^freelance-hub-backend-.*\.jar$/.test(f)) : undefined;
+  if (!jar) throw new Error("Jar du backend absent : (cd backend && mvn -q package -DskipTests)");
+  return path.join(dir, jar);
+}
+
+/** Connexion de Spring (forme JDBC, identifiants séparés) dérivée de l'URL postgresql:// de la base de test. */
+export function jdbcEnv(databaseUrl: string): Record<string, string> {
+  const u = new URL(databaseUrl);
   return {
-    BACKEND_URL: `http://localhost:${SPRING_PORT}`,
-    BACKEND_DEV_TOKEN_SECRET: DEV_TOKEN_SECRET,
-    ...Object.fromEntries(modules.map((m) => [`BACKEND_${m.toUpperCase()}`, "spring"])),
+    DATABASE_URL: `jdbc:postgresql://${u.host}${u.pathname}`,
+    DATABASE_USER: decodeURIComponent(u.username),
+    DATABASE_PASSWORD: decodeURIComponent(u.password),
   };
 }
 
-/** Secret de scellement vu par `next dev` : variables du processus, puis fichier .env (lu sans l'afficher). */
-function authCodeSecret(): string {
-  const env: Record<string, string | undefined> = { ...process.env };
-  const file = path.resolve(__dirname, "../.env");
-  // Harnais e2e : chemins fixes du dépôt (.env, backend/target), jamais dérivés d'une entrée utilisateur.
-  // nosemgrep: fs-outside-storage-module
-  if (existsSync(file)) {
-    // nosemgrep: fs-outside-storage-module
-    for (const line of readFileSync(file, "utf8").split("\n")) {
-      const m = /^\s*(AUTH_CODE_SECRET|AUTH_SECRET)\s*=\s*"?([^"\n]*)"?\s*$/.exec(line);
-      if (m && env[m[1]] === undefined) env[m[1]] = m[2];
-    }
-  }
-  const secret = (env.AUTH_CODE_SECRET?.trim() || env.AUTH_SECRET?.trim()) ?? "";
-  if (secret.length < 32) throw new Error("AUTH_CODE_SECRET ou AUTH_SECRET (32 caractères minimum) requis pour les e2e Spring");
-  return secret;
+/** Migrations Flyway par le jar (profil migrate : applique les migrations puis s'arrête ; code non nul en cas d'échec). */
+export function migrate(databaseUrl: string): void {
+  execFileSync("java", ["-jar", backendJar(), "--spring.profiles.active=migrate"], {
+    stdio: "inherit",
+    env: { ...process.env, ...jdbcEnv(databaseUrl) },
+  });
 }
 
 let child: ChildProcess | null = null;
 
 export async function startSpring(databaseUrl: string): Promise<void> {
-  const dir = path.resolve(__dirname, "../backend/target");
-  // nosemgrep: fs-outside-storage-module
-  const jar = existsSync(dir) ? readdirSync(dir).find((f) => /^freelance-hub-backend-.*\.jar$/.test(f)) : undefined;
-  if (!jar) throw new Error("Jar du backend absent : (cd backend && mvn -q package -DskipTests)");
-  const u = new URL(databaseUrl);
   child = spawn(
     "java",
     [
       "-jar",
-      path.join(dir, jar),
-      "--spring.profiles.active=migrate",
+      backendJar(),
       `--server.port=${SPRING_PORT}`,
-      // E-mails journalisés seulement (jamais le SMTP_URL de l'environnement) ; module notification de Spring actif
-      // si basculé côté Next.js (un seul expéditeur). Relances non planifiées pendant la suite.
+      // E-mails journalisés seulement (jamais le SMTP_URL de l'environnement) ; le module notification reste actif
+      // (envoi après commit, seul expéditeur). Relances quotidiennes non planifiées pendant la suite.
       "--freelancehub.mail.enabled=false",
-      `--freelancehub.notification.enabled=${springModules().includes("notification")}`,
+      "--freelancehub.notification.reminders.enabled=false",
     ],
     {
       env: {
         ...process.env,
-        DATABASE_URL: `jdbc:postgresql://${u.host}${u.pathname}`,
-        DATABASE_USER: decodeURIComponent(u.username),
-        DATABASE_PASSWORD: decodeURIComponent(u.password),
+        ...jdbcEnv(databaseUrl),
         BACKEND_DEV_TOKEN_SECRET: DEV_TOKEN_SECRET,
-        // Même secret de scellement que `next dev` (AUTH_CODE_SECRET, sinon AUTH_SECRET de .env en développement) :
-        // chaque backend vérifie les codes émis par l'autre (golden test inverse du parcours e2e).
-        AUTH_CODE_SECRET: authCodeSecret(),
+        AUTH_CODE_SECRET,
       },
       stdio: ["ignore", "inherit", "inherit"],
       detached: false,

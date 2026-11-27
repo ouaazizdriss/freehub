@@ -35,6 +35,12 @@ public final class TestTokens {
                 .issueTime(new Date()).expirationTime(Date.from(Instant.now().plusSeconds(60))).build());
     }
 
+    /** Jeton local sans expiration (claim {@code exp} absent) : refusé depuis E8-SEC-08. */
+    public static String devWithoutExpiry(String userId, int sessionVersion) {
+        return signed(SECRET, new JWTClaimsSet.Builder().issuer(ISSUER).audience(AUDIENCE).subject(userId)
+                .claim("sv", sessionVersion).issueTime(new Date()).build());
+    }
+
     public static String sign(String secret, String issuer, String audience, String sub, int sv, Instant exp) {
         return signed(secret, new JWTClaimsSet.Builder().issuer(issuer).audience(audience).subject(sub)
                 .claim("sv", sv).issueTime(new Date()).expirationTime(Date.from(exp)).build());

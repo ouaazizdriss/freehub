@@ -8,8 +8,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
 /**
- * Limitation de débit à fenêtre fixe dans la table "RateLimit", avec les mêmes clés que Next.js
- * ({@code src/lib/rate-limit.ts}) : les deux backends partagent les compteurs pendant la coexistence.
+ * Limitation de débit à fenêtre fixe dans la table "RateLimit", avec les mêmes clés et limites que l'ancienne
+ * implémentation Next.js ({@code src/lib/rate-limit.ts}) ; appliquée par Spring seul.
  */
 @Service
 public class RateLimits {

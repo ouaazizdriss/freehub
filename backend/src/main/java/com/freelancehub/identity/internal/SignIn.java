@@ -6,6 +6,8 @@ import com.freelancehub.shared.ApiException;
 import com.freelancehub.shared.EmailMask;
 import com.freelancehub.shared.Role;
 import com.freelancehub.shared.SecurityEvent;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -29,6 +31,13 @@ class SignIn {
     static final String ENTRA = "microsoft-entra-id";
     static final String DEV = "dev";
     private static final int MAX_EMAIL_LENGTH = 320;
+    /**
+     * Tolérance d'horloge appliquée au seul jeton d'accès d'une nouvelle connexion, face à la borne de révocation
+     * (E8-SEC-02) : l'iat d'Entra suit l'horloge d'Entra, en secondes entières, et peut être antidaté (marge d'horloge de
+     * 5 minutes de la plateforme d'identité Microsoft). Sans elle, une reconnexion juste après une déconnexion serait
+     * refusée. Les jetons émis avant la révocation restent refusés : leur iat précède celui du nouveau jeton.
+     */
+    static final Duration SIGN_IN_CLOCK_SKEW = Duration.ofMinutes(5);
 
     private final AccountRepository accounts;
     private final EntraIdTokens idTokens;
@@ -40,7 +49,7 @@ class SignIn {
         this.events = events;
     }
 
-    /** Titulaire à prévenir d'une liaison (Next.js envoie l'e-mail tant que le module notification n'est pas basculé). */
+    /** Titulaire prévenu d'une liaison, rendu dans la réponse ; l'e-mail part du module notification ({@code AccountLinked}). */
     record Notice(String to, String name) {}
 
     record SignedIn(String id, int sessionVersion, Notice notice) {}
@@ -53,7 +62,9 @@ class SignIn {
      * Connexion Entra. Le jeton d'accès (délégué, de l'API, demandé par l'application web) est déjà vérifié par la chaîne
      * de connexion. Le jeton d'identité doit être valide et désigner la même personne ({@code oid}) ; pas de claim
      * {@code idp} (invités B2B, identités fédérées). Compte reconnu par {@code oid} (refusé s'il est inactif), sinon lié
-     * une fois pour toutes par le claim {@code email} (en minuscules, sans espaces) à un compte actif encore sans identité.
+     * une fois pour toutes par le claim {@code email} (ASCII seulement, en minuscules, sans espaces) à un compte actif
+     * encore sans identité. Jeton d'accès émis avant la dernière révocation des sessions : refusé, à la tolérance
+     * d'horloge près ({@link #SIGN_IN_CLOCK_SKEW}).
      *
      * @throws ApiException.SignInDenied refus, déjà journalisé ({@code LOGIN_DENIED})
      */
@@ -69,21 +80,22 @@ class SignIn {
         if (oid == null || !oid.equals(lower(idToken.getClaimAsString("oid")))) throw denied(email);
         if (idToken.hasClaim("idp") || accessToken.hasClaim("idp")) throw denied(email);
 
-        Optional<Account> found = accounts.findByEntraOid(oid);
+        Optional<AccountRepository.EntraAccount> found = accounts.findEntraAccount(oid);
         boolean linkedNow = false;
         if (found.isEmpty()) {
             // Première liaison : claim email uniquement (pas de repli sur preferred_username, modifiable).
-            String normalized = email == null ? "" : jsTrim(email).toLowerCase(Locale.ROOT);
-            if (normalized.isEmpty() || normalized.length() > MAX_EMAIL_LENGTH) throw denied(email);
+            String normalized = linkableEmail(email);
+            if (normalized == null) throw denied(email);
             try {
-                found = accounts.linkEntra(oid, normalized);
-                linkedNow = found.isPresent();
+                linkedNow = accounts.linkEntra(oid, normalized).isPresent();
             } catch (DuplicateKeyException e) {
                 // Même identité liée à l'instant par une connexion concurrente : compte relu par son oid.
-                found = accounts.findByEntraOid(oid);
             }
+            found = accounts.findEntraAccount(oid);
         }
-        Account account = found.filter(Account::active).orElseThrow(() -> denied(email));
+        AccountRepository.EntraAccount entra = found.filter(a -> a.account().active()).orElseThrow(() -> denied(email));
+        admitNewSession(entra, accessToken.getIssuedAt(), email);
+        Account account = entra.account();
         if (linkedNow) events.publishEvent(new SecurityEvent("SSO_LINK", account.id(), Map.of()));
         events.publishEvent(new SecurityEvent("LOGIN", account.id(), Map.of("provider", ENTRA)));
         return new SignedIn(account.id(), account.sessionVersion(), linkedNow ? new Notice(account.email(), account.name()) : null);
@@ -103,6 +115,37 @@ class SignIn {
 
     List<DemoAccount> demoAccounts() {
         return accounts.activeAccounts().stream().map(a -> new DemoAccount(a.email(), a.name(), a.role())).toList();
+    }
+
+    /**
+     * E8-SEC-03 — Adresse de la première liaison : claim {@code email} rogné (comme {@code trim()} de JavaScript), puis
+     * refusé s'il contient un caractère hors de l'ASCII imprimable (espace interne compris). La comparaison en base est
+     * exacte, après mise en minuscules des seules lettres ASCII : aucun rabattement Unicode ne peut rattacher une adresse
+     * à un autre compte (le signe kelvin U+212A, que {@code toLowerCase} ramène à « k », est refusé). {@code null} :
+     * adresse absente, trop longue ou refusée.
+     */
+    static String linkableEmail(String claim) {
+        if (claim == null) return null;
+        String trimmed = jsTrim(claim);
+        if (trimmed.isEmpty() || trimmed.length() > MAX_EMAIL_LENGTH) return null;
+        for (int i = 0; i < trimmed.length(); i++) {
+            char c = trimmed.charAt(i);
+            if (c < 0x21 || c > 0x7E) return null;
+        }
+        return trimmed.toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * E8-SEC-02 — Jeton d'accès d'une nouvelle connexion face à la borne de révocation des sessions. Émis après elle :
+     * admis. Émis au plus {@link #SIGN_IN_CLOCK_SKEW} avant (horloge d'Entra) : admis, et la borne est ramenée à son iat,
+     * sinon la nouvelle session serait refusée par l'API ; les jetons antérieurs à la révocation, d'iat plus ancien,
+     * restent refusés. Plus ancien encore : jeton d'avant la révocation, connexion refusée.
+     */
+    private void admitNewSession(AccountRepository.EntraAccount entra, Instant issuedAt, String email) {
+        Instant cutoff = entra.sessionsRevokedAt();
+        if (cutoff == null || (issuedAt != null && !issuedAt.isBefore(cutoff))) return;
+        if (issuedAt == null || issuedAt.isBefore(cutoff.minus(SIGN_IN_CLOCK_SKEW))) throw denied(email);
+        accounts.lowerSessionsRevokedAt(entra.account().id(), cutoff, issuedAt);
     }
 
     /** {@code LOGIN_DENIED} au format de Next.js : fournisseur et e-mail masqué, sans compte. */

@@ -1,8 +1,8 @@
 name: Security
 
-# Analyse de sécurité de chaque PR (et de main) : Semgrep, Gitleaks, OSV-Scanner, Trivy.
-# Échec sur les constats élevés/critiques. Faux positif confirmé : voir security/README.md
-# (« Supprimer un faux positif ») — jamais en désactivant le job.
+# Analyse de sécurité de chaque PR (et de main) : Semgrep, Gitleaks, OSV-Scanner (npm et Maven), Trivy (dépôt et
+# images), Hadolint. Échec sur les constats élevés/critiques. Faux positif confirmé : voir security/README.md
+# (« Supprimer un faux positif ») — jamais en désactivant le job. Actions épinglées par empreinte de commit.
 on:
   pull_request:
   push:
@@ -27,7 +27,7 @@ jobs:
         run: >-
           semgrep scan --metrics=off
           --config p/typescript --config p/nextjs --config p/react --config p/secrets --config p/owasp-top-ten --config .semgrep
-          --exclude src/generated --exclude .semgrep --exclude "*.test.ts"
+          --exclude .semgrep --exclude "*.test.ts"
           --sarif-output=semgrep.sarif --severity ERROR --error .
       - uses: github/codeql-action/upload-sarif@1fc58d04a4d4374f921bdac573c3811c240f9c26 # v4.39.2
         if: always() && hashFiles('semgrep.sarif') != ''
@@ -70,3 +70,78 @@ jobs:
           docker run --rm -v "$PWD:/src" -w /src aquasec/trivy:0.71.2
           fs --scanners vuln,misconfig,secret --ignorefile .trivyignore
           --severity HIGH,CRITICAL --exit-code 1 .
+
+  # Dépendances Maven du backend (E8-SEC-07) : OSV-Scanner sur backend/pom.xml avec résolution transitive. Le
+  # résolveur d'OSV lit les POM parents et les BOM (versions gérées par Spring Boot) dans le dépôt Maven local, rempli
+  # par Maven (dependency:go-offline) et servi sur l'interface locale : pas de requêtes en rafale vers Maven Central,
+  # qui répond 429 et ferait retomber OSV sur une extraction hors ligne où la plupart des paquets ne sont pas analysés.
+  osv-scanner-backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - name: Dépendances du backend dans le dépôt Maven local (POM parents et BOM compris)
+        working-directory: backend
+        run: mvn -B -ntp -q dependency:go-offline
+      - name: Vulnérabilités des dépendances Maven (backend/pom.xml, résolution transitive)
+        run: |
+          python3 -m http.server 18099 --bind 127.0.0.1 --directory "$HOME/.m2/repository" > /dev/null 2>&1 &
+          for _ in $(seq 1 30); do curl -fsS -o /dev/null http://127.0.0.1:18099/ && break; sleep 1; done
+          docker run --rm --network host -v "$PWD:/src" -w /src ghcr.io/google/osv-scanner:v2.2.3 \
+            scan source --config=osv-scanner.toml --data-source=native --maven-registry=http://127.0.0.1:18099 \
+            -L backend/pom.xml --format=json > osv-backend.json 2> osv-backend.log || true
+          grep -v "^Fetching response" osv-backend.log || true
+          # Sans résolution transitive, l'analyse serait muette : échec plutôt qu'un faux « 0 vulnérabilité ».
+          if grep -q "falling back to offline extraction" osv-backend.log; then
+            echo "Résolution transitive de backend/pom.xml impossible" >&2
+            exit 1
+          fi
+          grep -q "Scanned /src/backend/pom.xml file and found" osv-backend.log
+          # Échec uniquement si un groupe de vulnérabilités a un score CVSS ≥ 7 (élevé / critique), comme pour npm
+          high=$(jq '[.results[]?.packages[]?.groups[]? | select((.max_severity // "0" | tonumber) >= 7)] | length' osv-backend.json)
+          echo "Vulnérabilités élevées/critiques : $high"
+          test "$high" -eq 0
+
+  # Dockerfiles de l'interface et du backend (E8-SEC-07), avec la configuration du dépôt (échec dès l'avertissement).
+  hadolint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Hadolint (Dockerfile, backend/Dockerfile)
+        run: >-
+          docker run --rm -v "$PWD:/src:ro" -w /src hadolint/hadolint:v2.14.0
+          hadolint --config .hadolint.yaml Dockerfile backend/Dockerfile
+
+  # Images de production construites puis analysées (E8-SEC-07) : paquets du système et dépendances embarquées ;
+  # échec sur une vulnérabilité élevée ou critique (exceptions justifiées dans .trivyignore).
+  trivy-image:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: interface Next.js
+            context: .
+            image: freelance-hub:ci
+            app-url: https://freelancehub.example.test
+          - name: backend Spring
+            context: backend
+            image: freelance-hub-backend:ci
+            app-url: ""
+    name: trivy-image (${{ matrix.name }})
+    env:
+      CONTEXT: ${{ matrix.context }}
+      IMAGE: ${{ matrix.image }}
+      APP_URL_ARG: ${{ matrix.app-url }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Construction de l'image
+        run: docker build ${APP_URL_ARG:+--build-arg "APP_URL=$APP_URL_ARG"} -t "$IMAGE" "$CONTEXT"
+      - name: Trivy image (échec sur HIGH/CRITICAL)
+        run: >-
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/src:ro" -w /src aquasec/trivy:0.71.2
+          image --scanners vuln --ignorefile .trivyignore --severity HIGH,CRITICAL --exit-code 1 "$IMAGE"

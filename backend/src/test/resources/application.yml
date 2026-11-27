@@ -12,3 +12,7 @@ freelancehub:
   # Tests hermétiques : jamais le SMTP_URL de l'environnement (NotificationIT fournit un serveur GreenMail).
   mail:
     smtp-url: ""
+  # Ce fichier remplace celui de l'application sur le classpath des tests. Écouteurs d'e-mails et tâches planifiées
+  # coupés (actifs par défaut depuis E8b) : NotificationIT les active pour lui seul (@TestPropertySource).
+  notification:
+    enabled: false

@@ -27,7 +27,9 @@ d'hébergement et d'envoi d'e-mails, à lister dans le registre officiel).
 
 ## Durées de conservation
 
-Appliquées par `npm run retention -- --apply` (simulation sans `--apply`), à planifier chaque mois.
+Appliquées par la commande de purge du backend Spring (profil `retention`, rôle PostgreSQL `fh_retention`) :
+simulation par défaut, `--apply` pour exécuter (`backend/README.md`, « Purge RGPD » ; ADR-0031). À planifier chaque
+mois, après une sauvegarde vérifiée ; la première purge appliquée se lance à la main, après une simulation relue.
 
 | Donnée | Durée | Référence |
 |---|---|---|

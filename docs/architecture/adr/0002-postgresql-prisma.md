@@ -2,7 +2,7 @@
 
 | Fiche | |
 |---|---|
-| Statut | Accepté (rétroactif) |
+| Statut | Accepté (rétroactif) — sur la branche, Prisma remplacé par Flyway (ADR-0017) et JdbcClient (ADR-0026) en E8, PostgreSQL conservé ; en vigueur en production (main) jusqu'à la bascule |
 | Date | 2026-11-02 (décision) · consignée le 2026-11-11 |
 | Décideurs | Développeur unique, sur recommandation du dossier de design |
 | Exigences et contraintes liées | ENF-PORT-02, ENF-INT-01, ENF-CAP-03 |

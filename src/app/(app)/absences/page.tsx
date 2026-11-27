@@ -49,7 +49,7 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
   const next = shiftMonth(year, month1, 1);
   const freelance = user.role === "FREELANCE";
 
-  const [board, mine] = await Promise.all([absenceBoard(user, year, month1), freelance ? myAbsences(user) : Promise.resolve([])]);
+  const [board, mine] = await Promise.all([absenceBoard(year, month1), freelance ? myAbsences() : Promise.resolve([])]);
 
   return (
     <div className="mt-5 flex flex-col gap-4">

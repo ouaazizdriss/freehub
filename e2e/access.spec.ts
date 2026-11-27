@@ -5,7 +5,9 @@ test("visiteur non connecté : redirection vers la connexion, API en 401", async
   await page.goto("/cra");
   await expect(page).toHaveURL(/\/login$/);
   expect((await request.get("/api/signature", { maxRedirects: 0 })).status()).toBeGreaterThanOrEqual(300);
-  expect((await request.post("/api/cron/reminders")).status()).toBe(401);
+  // Ancienne route cron supprimée (relances planifiées par le backend) : plus d'API ouverte sans session.
+  expect((await request.post("/api/cron/reminders")).status()).toBe(404);
+  expect((await request.get("/api/rgpd/export", { maxRedirects: 0 })).status()).toBe(401);
 });
 
 test("freelance : pas d'accès à la validation ni au référentiel", async ({ page }) => {

@@ -2,7 +2,7 @@
 
 | Fiche | |
 |---|---|
-| Statut | Accepté (rétroactif) |
+| Statut | Accepté (rétroactif) — modifié par ADR-0025 et ADR-0030 (compte reconnu, lié et révoqué par l'API) |
 | Date | 2026-11-04 (lots 0 et sécurité) · consignée le 2026-11-11 |
 | Décideurs | Développeur unique ; durcissement issu de l'audit (SEC-01 à SEC-19) |
 | Exigences et contraintes liées | ENF-SEC-01, ENF-SEC-03, ENF-INTEROP-01 |

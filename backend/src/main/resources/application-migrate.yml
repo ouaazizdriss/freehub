@@ -1,8 +1,21 @@
-# Profil de migration : rôle propriétaire du schéma, puis arrêt (--spring.main.web-application-type=none).
+# Profil migrate : tâche ponctuelle (CI, e2e, image d'exploitation). Applique les migrations Flyway avec le rôle
+# propriétaire du schéma (DATABASE_USER), puis arrête le processus (FreelanceHubApplication) : code 0 si tout est
+# appliqué, non nul sinon. Ni serveur web, ni e-mails, ni reprise des publications en attente (rôle de l'application).
+#   java -jar backend.jar --spring.profiles.active=migrate
+# Sans le profil prod : ProductionChecks refuserait le rôle propriétaire et les e-mails coupés.
 # Base existante (historique Prisma) : référence posée à la version 11, seules les migrations > 11 s'exécutent.
 spring:
+  main:
+    web-application-type: none
+    banner-mode: "off"
   flyway:
     enabled: true
     baseline-on-migrate: true
     baseline-version: 11
     baseline-description: Historique Prisma (prisma/migrations)
+  modulith:
+    events:
+      republish-outstanding-events-on-restart: false
+freelancehub:
+  notification:
+    enabled: false

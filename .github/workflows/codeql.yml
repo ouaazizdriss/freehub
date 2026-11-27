@@ -11,21 +11,42 @@ permissions:
   contents: read
 
 jobs:
+  # Interface Next.js (JavaScript/TypeScript, sans compilation) et backend Spring (Java, compilé par Maven : le
+  # mode « manual » analyse exactement les sources compilées par le JDK 21 du projet).
   analyze:
     runs-on: ubuntu-latest
     permissions:
       contents: read
       security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: javascript-typescript
+            build-mode: none
+          - language: java-kotlin
+            build-mode: manual
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - if: matrix.language == 'java-kotlin'
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
       - uses: github/codeql-action/init@1fc58d04a4d4374f921bdac573c3811c240f9c26 # v4.39.2
         with:
-          languages: javascript-typescript
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
           queries: security-extended
           config: |
             paths-ignore:
-              - src/generated
               - node_modules
+              - backend/target
+      - if: matrix.build-mode == 'manual'
+        name: Compilation du backend (Maven, sans les tests)
+        working-directory: backend
+        run: mvn -B -ntp -DskipTests compile
       - uses: github/codeql-action/analyze@1fc58d04a4d4374f921bdac573c3811c240f9c26 # v4.39.2
         with:
-          category: "/language:javascript-typescript"
+          category: "/language:${{ matrix.language }}"

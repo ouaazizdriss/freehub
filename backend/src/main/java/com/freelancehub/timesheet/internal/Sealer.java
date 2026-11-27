@@ -34,7 +34,8 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Scellement des CRA et documents (portage de {@code sealTimesheet}, {@code toDocument}, {@code liveSnapshot} et
  * {@code verifyAuthCode} de {@code src/lib/documents/content.ts}). Le contenu canonique et le code sont
- * identiques à l'octet près à ceux de Next.js : chaque backend vérifie les codes émis par l'autre.
+ * identiques à l'octet près à ceux de l'ancienne implémentation Next.js : les codes qu'elle a émis restent vérifiables
+ * ({@code SealingGoldenTest}, cas figés en E8b).
  */
 @Service
 class Sealer implements SealedTimesheets {

@@ -1,0 +1,7 @@
+# Contexte de build du backend : sources et pom seulement (jamais d'artefacts locaux, de fichiers privés ni de secrets)
+target
+storage
+.github
+.env
+.env.*
+*.log

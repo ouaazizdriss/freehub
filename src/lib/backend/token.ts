@@ -1,9 +1,13 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { SignJWT } from "jose";
 import { headers } from "next/headers";
 import { getToken } from "next-auth/jwt";
 import { sessionSecrets } from "@/lib/auth/secrets";
 import { sessionCookieConfig } from "@/lib/auth/cookies";
+import { BackendAuthError } from "./auth-error";
+
+export { BackendAuthError };
 
 /**
  * Jeton présenté au backend Spring (ADR-0025).
@@ -44,11 +48,20 @@ async function sessionToken(): Promise<SessionToken | null> {
   })) as SessionToken | null;
 }
 
-/** Jetons d'accès renouvelés (le cookie de session n'est pas réécrit hors d'une action) : cache mémoire court. */
+/**
+ * Jetons d'accès renouvelés (le cookie de session n'est pas réécrit hors d'une action) : cache mémoire court, propre à
+ * chaque session (utilisateur + empreinte de son jeton de rafraîchissement). Une nouvelle connexion ne reprend jamais un
+ * jeton renouvelé pour une session antérieure : émis avant une déconnexion, Spring le refuserait (E8-SEC-02).
+ */
 const refreshed = new Map<string, { at: string; exp: number }>();
 
+function refreshKey(uid: string, refreshToken: string): string {
+  return `${uid}:${createHash("sha256").update(refreshToken).digest("base64url")}`;
+}
+
 async function refreshEntraToken(uid: string, refreshToken: string): Promise<string> {
-  const cached = refreshed.get(uid);
+  const key = refreshKey(uid, refreshToken);
+  const cached = refreshed.get(key);
   if (cached && cached.exp - 60 > Date.now() / 1000) return cached.at;
   const issuer = process.env.AUTH_MICROSOFT_ENTRA_ID_ISSUER ?? "";
   const tokenUrl = issuer.replace(/\/v2\.0\/?$/, "/oauth2/v2.0/token");
@@ -67,11 +80,10 @@ async function refreshEntraToken(uid: string, refreshToken: string): Promise<str
   if (!res.ok) throw new BackendAuthError("Renouvellement du jeton d'accès refusé");
   const json = (await res.json()) as { access_token: string; expires_in: number };
   const entry = { at: json.access_token, exp: Math.floor(Date.now() / 1000) + json.expires_in };
-  refreshed.set(uid, entry);
+  for (const [k, v] of refreshed) if (v.exp <= Date.now() / 1000) refreshed.delete(k);
+  refreshed.set(key, entry);
   return entry.at;
 }
-
-export class BackendAuthError extends Error {}
 
 /** Jeton d'accès Entra encore valable au moins 60 s, sinon renouvelé avec le jeton de rafraîchissement. */
 async function entraBearer(uid: string, api: SessionToken["api"]): Promise<string> {

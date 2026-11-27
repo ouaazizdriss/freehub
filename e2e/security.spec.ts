@@ -1,11 +1,13 @@
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import pg from "pg";
 import { login } from "./helpers";
+import { AUTH_CODE_SECRET, backendJar, jdbcEnv, SPRING_PORT } from "./spring";
 
 /**
- * Tests de sécurité (audit phase 3) : contrôle d'accès objet (IDOR), verrous des CRA figés, cron.
- * Les identifiants des objets d'autrui sont lus directement en base (données du seed).
+ * Tests de sécurité (audit phase 3) : contrôle d'accès objet (IDOR), verrous des CRA figés, relances, rôles de la
+ * base, purge. Les identifiants des objets d'autrui sont lus directement en base (données du seed).
  */
 
 let client: pg.Client;
@@ -17,6 +19,15 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await client.end();
 });
+
+/** Rôles de production (backend/db/roles.sql, idempotent), avec des mots de passe locaux jetables (base de test). */
+const ROLE_PASSWORD = (role: string) => `${role}-e2e-local`;
+async function prepareRoles() {
+  // Fichier fixe du dépôt, jamais dérivé d'une entrée.
+  // nosemgrep: fs-outside-storage-module
+  await client.query(readFileSync("backend/db/roles.sql", "utf8"));
+  for (const role of ["fh_app", "fh_retention"]) await client.query(`ALTER ROLE ${role} PASSWORD '${ROLE_PASSWORD(role)}'`);
+}
 
 async function one<T extends Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T> {
   const { rows } = await client.query(sql, params);
@@ -128,10 +139,10 @@ test.describe("Intégrité : CRA soumis et validés verrouillés en base", () =>
     ).rejects.toThrow(/verrouillés/);
   });
 
-  test("Prisma : modification d'un CRA validé refusée", async () => {
+  test("client applicatif (requêtes préparées, transaction) : modification d'un CRA validé refusée", async () => {
     const validated = await timesheetOf("Sofia Amrani", "VALIDATED");
-    // Client Prisma de l'application, chargé par tsx dans un processus séparé
-    const out = execFileSync("npx", ["tsx", "e2e/support/prisma-lock-check.ts", validated.id], {
+    // Client node-postgres indépendant, chargé par tsx dans un processus séparé (e2e/support/lock-check.ts)
+    const out = execFileSync("npx", ["tsx", "e2e/support/lock-check.ts", validated.id], {
       env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL },
       encoding: "utf8",
     });
@@ -142,12 +153,16 @@ test.describe("Intégrité : CRA soumis et validés verrouillés en base", () =>
   });
 });
 
-test.describe("Cron des relances", () => {
-  test("refus sans secret, avec un mauvais secret, et en GET", async ({ request }) => {
-    expect((await request.post("/api/cron/reminders")).status()).toBe(401);
-    const wrong = "Bearer " + "x".repeat(40);
-    expect((await request.post("/api/cron/reminders", { headers: { authorization: wrong } })).status()).toBe(401);
-    expect((await request.get("/api/cron/reminders")).status()).toBe(405);
+test.describe("Relances : aucun déclencheur HTTP (tâche planifiée du backend Spring)", () => {
+  test("l'ancienne route cron n'existe plus, avec ou sans secret ; le backend n'en expose pas d'anonyme", async ({ request }) => {
+    expect((await request.post("/api/cron/reminders")).status()).toBe(404);
+    const bearer = "Bearer " + "x".repeat(40);
+    expect((await request.post("/api/cron/reminders", { headers: { authorization: bearer } })).status()).toBe(404);
+    expect((await request.get("/api/cron/reminders")).status()).toBe(404);
+    // Côté Spring, toute l'API exige un jeton : pas de déclencheur anonyme ni à secret partagé.
+    const spring = `http://localhost:${SPRING_PORT}`;
+    expect((await request.post(`${spring}/api/cron/reminders`)).status()).toBe(401);
+    expect((await request.post(`${spring}/api/cron/reminders`, { headers: { authorization: bearer } })).status()).toBe(401);
   });
 });
 
@@ -175,15 +190,11 @@ test.describe("SEC-02 : rôle applicatif sans privilège ; échappatoire des tri
   const roleUrl = (role: string) => {
     const url = new URL(process.env.E2E_DATABASE_URL!);
     url.username = role;
-    url.password = `${role}-e2e-local`;
+    url.password = ROLE_PASSWORD(role);
     return url.toString();
   };
 
-  test.beforeAll(async () => {
-    const { readFileSync } = await import("node:fs");
-    await client.query(readFileSync("prisma/roles.sql", "utf8"));
-    for (const role of ["fh_app", "fh_retention"]) await client.query(`ALTER ROLE ${role} PASSWORD '${role}-e2e-local'`);
-  });
+  test.beforeAll(prepareRoles);
 
   async function as<T>(role: string, fn: (c: pg.Client) => Promise<T>): Promise<T> {
     const c = new pg.Client({ connectionString: roleUrl(role) });
@@ -256,6 +267,47 @@ test.describe("SEC-02 : rôle applicatif sans privilège ; échappatoire des tri
     });
   });
 
+  test("E8-SEC-04 : journal d'audit en ajout seul pour fh_app, purge réservée à fh_retention", async () => {
+    // Une ligne du journal, écrite par le propriétaire (connexion de la suite) comme le ferait l'application.
+    await client.query(
+      `INSERT INTO "AuditLog" (id, entity, "entityId", action, payload)
+       VALUES ('e8-sec-04', 'Security', 'anonyme', 'LOGIN_DENIED', '{"ip":"203.0.113.4"}') ON CONFLICT (id) DO NOTHING`,
+    );
+    await as("fh_app", async (c) => {
+      // Ce que fait l'application : ajout et lecture.
+      await c.query("BEGIN");
+      await c.query(
+        `INSERT INTO "AuditLog" (id, entity, "entityId", action) VALUES ('e8-sec-04-app', 'Security', 'anonyme', 'LOGIN')`,
+      );
+      expect((await c.query(`SELECT count(*)::int AS n FROM "AuditLog" WHERE id = 'e8-sec-04'`)).rows[0].n).toBe(1);
+      await c.query("ROLLBACK");
+      // Effacer ou réécrire des traces : refusé par les droits.
+      await expect(c.query(`UPDATE "AuditLog" SET payload = NULL WHERE id = 'e8-sec-04'`)).rejects.toThrow(/permission|droit/i);
+      await expect(c.query(`DELETE FROM "AuditLog" WHERE id = 'e8-sec-04'`)).rejects.toThrow(/permission|droit/i);
+    });
+    // Propriétaire du schéma : le trigger refuse hors de la transaction de la purge.
+    await expect(client.query(`UPDATE "AuditLog" SET payload = NULL WHERE id = 'e8-sec-04'`)).rejects.toThrow(
+      /Journal d'audit : modification interdite/,
+    );
+    await expect(client.query(`DELETE FROM "AuditLog" WHERE id = 'e8-sec-04'`)).rejects.toThrow(
+      /Journal d'audit : suppression interdite/,
+    );
+    // fh_retention : anonymisation (payload) et suppression, seulement dans la transaction de la purge (annulée ici).
+    await as("fh_retention", async (c) => {
+      await expect(c.query(`DELETE FROM "AuditLog" WHERE id = 'e8-sec-04'`)).rejects.toThrow(
+        /Journal d'audit : suppression interdite/,
+      );
+      await c.query("BEGIN");
+      await c.query(`SELECT set_config('app.retention_purge', 'on', true)`);
+      expect((await c.query(`UPDATE "AuditLog" SET payload = NULL WHERE id = 'e8-sec-04'`)).rowCount).toBe(1);
+      expect((await c.query(`DELETE FROM "AuditLog" WHERE id = 'e8-sec-04'`)).rowCount).toBe(1);
+      await c.query("ROLLBACK");
+    });
+    expect((await client.query(`SELECT payload->>'ip' AS ip FROM "AuditLog" WHERE id = 'e8-sec-04'`)).rows[0].ip).toBe(
+      "203.0.113.4",
+    );
+  });
+
   test("fh_retention : la purge reste possible (dans une transaction annulée)", async () => {
     const validated = await timesheetOf("Sofia Amrani", "VALIDATED");
     await as("fh_retention", async (c) => {
@@ -287,19 +339,31 @@ test.describe("SEC-12 : RGPD — export d'accès complet, rétention des journau
     expect(body).toContain("203.0.113.12");
   });
 
-  test("la purge (simulation) retient les événements de sécurité de plus de 12 mois", async () => {
+  test("la purge (simulation, commande du backend) retient les événements de sécurité de plus de 12 mois", async () => {
+    await prepareRoles();
     await client.query(
       `INSERT INTO "AuditLog" (id, entity, "entityId", action, payload, "createdAt")
        VALUES ('sec12-old-security', 'Security', 'anonyme', 'LOGIN_DENIED', '{"ip":"198.51.100.1"}', now() - interval '13 months')
        ON CONFLICT (id) DO NOTHING`,
     );
-    // Simulation uniquement (jamais --apply dans les tests)
-    const out = execFileSync("npx", ["tsx", "scripts/retention.ts"], {
-      env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL },
+    // Commande d'exploitation du jar (profil retention, ADR-0031), connectée en fh_retention.
+    // Simulation uniquement : jamais --apply dans les tests (l'application est couverte par GdprIT, Testcontainers).
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      DATABASE_URL: jdbcEnv(process.env.E2E_DATABASE_URL!).DATABASE_URL,
+      RETENTION_DATABASE_USER: "fh_retention",
+      RETENTION_DATABASE_PASSWORD: ROLE_PASSWORD("fh_retention"),
+      AUTH_CODE_SECRET,
+    };
+    delete env.DATABASE_USER;
+    delete env.DATABASE_PASSWORD;
+    const out = execFileSync("java", ["-jar", backendJar(), "--spring.profiles.active=retention", "--logging.level.root=WARN"], {
+      env,
       encoding: "utf8",
     });
     expect(out).toMatch(/Événements de sécurité de plus de 12 mois\D+[1-9]/);
-    expect(out).toContain("Simulation");
+    expect(out).toContain("Simulation : rien n'a été modifié");
+    expect((await client.query(`SELECT 1 FROM "AuditLog" WHERE id = 'sec12-old-security'`)).rowCount).toBe(1);
   });
 });
 

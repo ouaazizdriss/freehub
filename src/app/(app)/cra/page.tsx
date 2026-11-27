@@ -6,7 +6,7 @@ import { craHref } from "@/lib/cra-links";
 import { PageHeader } from "@/components/shell/page-header";
 import { PageSkeleton } from "@/components/shell/skeletons";
 import { StatusPill } from "@/components/ui/status-pill";
-import { requireRole, type CurrentUser } from "@/lib/auth/dal";
+import { requireRole } from "@/lib/auth/dal";
 import { closingPeriod, formatMonth, isoDate, shiftMonth, todayIso } from "@/lib/domain/calendar";
 import { formatDays, formatEur } from "@/lib/domain/timesheet";
 import { ROUTES } from "@/lib/navigation";
@@ -27,12 +27,12 @@ export default function CraPage({ searchParams }: { searchParams: SearchParams }
 
 async function CraContent({ searchParams }: { searchParams: SearchParams }) {
   const user = await requireRole(ROUTES.cra.roles);
-  if (user.role !== "FREELANCE") return <AdminList user={user} />;
+  if (user.role !== "FREELANCE") return <AdminList />;
 
   const params = await searchParams;
   const today = todayIso();
   const { year, month1 } = parseMonth(first(params.mois), today);
-  const [data, history] = await Promise.all([loadCraEditor(user, year, month1, first(params.po), today), listTimesheets(user)]);
+  const [data, history] = await Promise.all([loadCraEditor(year, month1, first(params.po)), listTimesheets()]);
 
   return (
     <>
@@ -60,8 +60,8 @@ async function CraContent({ searchParams }: { searchParams: SearchParams }) {
   );
 }
 
-async function AdminList({ user }: { user: CurrentUser }) {
-  const rows = await listTimesheets(user);
+async function AdminList() {
+  const rows = await listTimesheets();
   const period = closingPeriod(todayIso());
   const months = [period, shiftMonth(period.year, period.month1, -1)].map((m) => ({
     key: isoDate(m.year, m.month1, 1).slice(0, 7),

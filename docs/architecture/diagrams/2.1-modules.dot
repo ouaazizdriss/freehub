@@ -1,4 +1,5 @@
-// C4 niveau 3 — modules Spring Modulith et dépendances autorisées (backend/src/main/java/com/freelancehub/*/package-info.java).
+// C4 niveau 3 — modules Spring Modulith et dépendances autorisées (backend/src/main/java/com/freelancehub/*/package-info.java),
+// état de la branche feat/spring-modulith après E8. Vérifiées par ModularityTests.
 // Arêtes vers shared (module OPEN, autorisé partout) et platform omises pour la lisibilité ; voir le tableau du document 2.1.
 // Rendu : dot -Tpng -Gdpi=200 2.1-modules.dot -o 2.1-modules.png
 digraph modules {
@@ -6,28 +7,26 @@ digraph modules {
   node  [fontname="DejaVu Sans", fontsize=10, shape=box, style="rounded,filled", color="#486581", fillcolor="#f5f7fa", margin="0.18,0.08"];
   edge  [color="#5f6b7a", arrowsize=0.7];
 
-  {rank=same; calendar; identity;}
+  {rank=same; calendar; identity; audit;}
   {rank=same; referential;}
   {rank=same; compliance; absence; reporting;}
   {rank=same; timesheet;}
   {rank=same; documents; notification;}
-  {rank=same; audit;}
   {rank=same; gdpr;}
 
   timesheet [fillcolor="#243b53", fontcolor="white", label="timesheet\n(saisie, workflow, scellement)"];
   documents [label="documents\n(PDF, Excel, vérification)"];
-  audit [label="audit\n(écoute les événements,\nmême transaction)"];
-  notification [label="notification\n(après commit)"];
-  reporting [label="reporting\n(vues SQL, lecture seule)", style="rounded,dashed,filled"];
-  gdpr [label="gdpr\n(Purgeable)"];
+  audit [label="audit\n(écoute Auditable et SecurityEvent\nde shared, même transaction)"];
+  notification [label="notification\n(après commit, relances)"];
+  reporting [label="reporting\n(vues SQL, lecture seule)"];
+  gdpr [label="gdpr\n(export RGPD, Purgeable)"];
 
   referential -> identity; referential -> calendar;
-  compliance -> referential;
+  compliance -> calendar; compliance -> referential;
   absence -> calendar; absence -> referential;
+  reporting -> calendar; reporting -> referential;
   timesheet -> calendar; timesheet -> referential; timesheet -> compliance; timesheet -> absence;
   documents -> compliance; documents -> timesheet;
-  audit -> identity; audit -> referential; audit -> compliance; audit -> absence; audit -> timesheet;
-  notification -> identity; notification -> calendar; notification -> referential; notification -> timesheet;
-  reporting -> calendar;
-  gdpr -> identity; gdpr -> referential; gdpr -> timesheet; gdpr -> audit;
+  notification -> identity; notification -> calendar; notification -> referential; notification -> timesheet; notification -> absence;
+  gdpr -> identity; gdpr -> referential; gdpr -> timesheet; gdpr -> audit; gdpr -> absence; gdpr -> compliance; gdpr -> notification;
 }

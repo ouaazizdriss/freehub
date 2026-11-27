@@ -2,6 +2,7 @@ package com.freelancehub.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -14,6 +15,7 @@ import com.freelancehub.support.Fixtures;
 import com.freelancehub.support.TestTokens;
 import com.nimbusds.jwt.JWTClaimsSet;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
@@ -36,8 +38,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 /**
  * E8a (ADR-0030), configuration de production : Entra seul (tenant de test, clés publiées par un JWKS local), jetons de
- * développement désactivés. Connexion Entra par Spring (reconnaissance par oid, première liaison par e-mail, refus) et
- * canal service par jeton d'application Entra.
+ * développement désactivés. Connexion Entra par Spring (reconnaissance par oid, première liaison par e-mail, refus),
+ * API métier réservée aux jetons demandés par l'application web (E8b) et canal service par jeton d'application Entra.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -276,6 +278,32 @@ class ServiceChannelIT {
         signIn(access(oid), id(oid, email)).andExpect(status().isOk());
     }
 
+    // ---------- API métier : jeton délégué demandé par l'application web ----------
+
+    @Test
+    void business_api_accepts_only_user_tokens_requested_by_the_web_app() throws Exception {
+        String oid = EntraTestKeys.newOid();
+        String user = fx.user("Rania Idrissi", Role.MANAGER);
+        fx.linkEntra(user, oid);
+        mvc.perform(get("/api/identity/me").header("Authorization", "Bearer " + access(oid)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(user));
+        List<String> refused = List.of(
+                EntraTestKeys.sign(EntraTestKeys.accessToken(oid).claim("azp", "autre-application")),     // autre client du tenant
+                EntraTestKeys.sign(EntraTestKeys.accessToken(oid).claim("azp", null)),                    // ni azp ni appid
+                EntraTestKeys.sign(EntraTestKeys.accessToken(oid).claim("azp", null).claim("appid", "autre-application")));
+        for (String token : refused) {
+            mvc.perform(get("/api/identity/me").header("Authorization", "Bearer " + token))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.type").value("/problems/unauthenticated"));
+        }
+        // Jeton v1 (appid au lieu d'azp) de l'application web : admis.
+        mvc.perform(get("/api/identity/me").header("Authorization",
+                        "Bearer " + EntraTestKeys.sign(EntraTestKeys.accessToken(oid).claim("azp", null).claim("appid", EntraTestKeys.WEB_CLIENT))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(user));
+        assertThat(fx.sessionVersion(user)).isZero();
+    }
+
     // ---------- Canal service : jeton d'application Entra ----------
 
     @Test
@@ -341,5 +369,142 @@ class ServiceChannelIT {
         mvc.perform(post("/api/internal/identity/users/" + user + "/revoke-sessions").header("Authorization", "Bearer " + TestTokens.devService()))
                 .andExpect(status().isUnauthorized());
         assertThat(fx.sessionVersion(user)).isZero();
+    }
+
+    // ---------- E8-SEC-02 : révocation des sessions appliquée par Spring aux jetons Entra ----------
+
+    /** Jeton d'accès délégué émis à une date donnée (iat = nbf), valable une heure après. */
+    private static String accessIssuedAt(String oid, Instant issuedAt) {
+        return EntraTestKeys.sign(EntraTestKeys.accessToken(oid).issueTime(Date.from(issuedAt)).notBeforeTime(Date.from(issuedAt))
+                .expirationTime(Date.from(issuedAt.plus(Duration.ofHours(1)))));
+    }
+
+    private ResultActions me(String token) throws Exception {
+        return mvc.perform(get("/api/identity/me").header("Authorization", "Bearer " + token));
+    }
+
+    @Test
+    void logout_refuses_copies_of_the_entra_access_token() throws Exception {
+        String oid = EntraTestKeys.newOid();
+        String user = fx.user("Karim Benali", Role.FREELANCE);
+        fx.freelancer(user);
+        fx.linkEntra(user, oid);
+        String token = accessIssuedAt(oid, Instant.now().minusSeconds(60));
+        me(token).andExpect(status().isOk());
+        mvc.perform(post("/api/identity/logout").header("Authorization", "Bearer " + token)).andExpect(status().isNoContent());
+        // Le même jeton (copie) n'ouvre plus l'API : refusé par Spring lui-même, plus seulement par la DAL de Next.js.
+        me(token).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/gdpr/export").header("Authorization", "Bearer " + token)).andExpect(status().isUnauthorized());
+        assertThat(fx.sessionVersion(user)).isEqualTo(1);
+        assertThat(jdbc.sql("SELECT \"sessionsRevokedAt\" IS NOT NULL FROM \"User\" WHERE id = :id").param("id", user)
+                .query(Boolean.class).single()).isTrue();
+    }
+
+    @Test
+    void a_new_sign_in_after_logout_works_and_tokens_from_before_stay_refused() throws Exception {
+        String email = unique("karim");
+        String user = fx.userWithEmail("Karim Benali", Role.FREELANCE, email);
+        String oid = EntraTestKeys.newOid();
+        fx.linkEntra(user, oid);
+        Instant now = Instant.now();
+        String before = accessIssuedAt(oid, now.minus(Duration.ofMinutes(6)));
+        mvc.perform(post("/api/identity/logout").header("Authorization", "Bearer " + before)).andExpect(status().isNoContent());
+        // Reconnexion juste après : l'iat du nouveau jeton peut précéder la révocation (horloge d'Entra, iat antidaté ;
+        // ici 4 minutes). Admis à la connexion, qui ramène la borne à cet iat : la nouvelle session ouvre l'API.
+        String renewed = accessIssuedAt(oid, now.minus(Duration.ofMinutes(4)));
+        signIn(renewed, id(oid, email)).andExpect(status().isOk()).andExpect(jsonPath("$.sessionVersion").value(1));
+        me(renewed).andExpect(status().isOk());
+        // Jeton émis avant la déconnexion : toujours refusé (son iat précède celui du nouveau jeton).
+        me(before).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void sign_in_with_an_access_token_issued_well_before_the_revocation_is_refused() throws Exception {
+        String email = unique("lina");
+        String user = fx.userWithEmail("Lina Haddad", Role.MANAGER, email);
+        String oid = EntraTestKeys.newOid();
+        fx.linkEntra(user, oid);
+        String stale = accessIssuedAt(oid, Instant.now().minus(Duration.ofMinutes(20)));
+        String service = EntraTestKeys.sign(EntraTestKeys.serviceToken());
+        mvc.perform(post("/api/internal/identity/users/" + user + "/revoke-sessions").header("Authorization", "Bearer " + service))
+                .andExpect(status().isNoContent());
+        // Plus de 5 minutes avant la révocation : pas une question d'horloge, un jeton d'avant la révocation.
+        signIn(stale, id(oid, email)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.type").value("/problems/sign-in-denied"));
+        assertThat(denials(email)).isEqualTo(1);
+        assertThat(fx.securityPayloads("LOGIN", user)).isEmpty();
+        me(stale).andExpect(status().isUnauthorized());
+        // Un jeton émis après la révocation ouvre la connexion et l'API.
+        String fresh = accessIssuedAt(oid, Instant.now());
+        signIn(fresh, id(oid, email)).andExpect(status().isOk());
+        me(fresh).andExpect(status().isOk());
+    }
+
+    @Test
+    void deactivation_then_reactivation_keeps_older_entra_tokens_refused() throws Exception {
+        String adminOid = EntraTestKeys.newOid();
+        String admin = fx.user("Inès Lahlou", Role.ADMIN);
+        fx.linkEntra(admin, adminOid);
+        String adminToken = accessIssuedAt(adminOid, Instant.now().minusSeconds(30));
+        String oid = EntraTestKeys.newOid();
+        String user = fx.user("Hugo Martin", Role.FREELANCE);
+        String freelancer = fx.freelancer(user);
+        fx.linkEntra(user, oid);
+        String token = accessIssuedAt(oid, Instant.now().minusSeconds(60));
+        me(token).andExpect(status().isOk());
+        for (boolean active : new boolean[] {false, true}) {
+            mvc.perform(patch("/api/referential/freelancers/" + freelancer + "/active").header("Authorization", "Bearer " + adminToken)
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"active\":" + active + "}"))
+                    .andExpect(status().isOk());
+        }
+        // Compte réactivé : le jeton d'avant la désactivation reste refusé (avant E8-SEC-02, il redevenait valable).
+        me(token).andExpect(status().isUnauthorized());
+        me(adminToken).andExpect(status().isOk());
+    }
+
+    // ---------- E8-SEC-08 : exp et iat exigés des jetons d'accès Entra ----------
+
+    @Test
+    void entra_access_tokens_without_expiry_or_issue_time_are_refused() throws Exception {
+        String oid = EntraTestKeys.newOid();
+        String user = fx.user("Nora Alami", Role.FINANCE);
+        fx.linkEntra(user, oid);
+        me(access(oid)).andExpect(status().isOk());
+        me(EntraTestKeys.sign(EntraTestKeys.accessToken(oid).expirationTime(null))).andExpect(status().isUnauthorized());
+        me(EntraTestKeys.sign(EntraTestKeys.accessToken(oid).issueTime(null))).andExpect(status().isUnauthorized());
+        String email = unique("nora");
+        String other = EntraTestKeys.newOid();
+        fx.userWithEmail("Nora Bis", Role.FINANCE, email);
+        signIn(EntraTestKeys.sign(EntraTestKeys.accessToken(other).expirationTime(null)), id(other, email))
+                .andExpect(status().isUnauthorized());
+        signIn(access(other), EntraTestKeys.sign(EntraTestKeys.idToken(other, email).expirationTime(null)))
+                .andExpect(status().isForbidden());
+    }
+
+    // ---------- E8-SEC-03 : première liaison par un e-mail ASCII seulement ----------
+
+    @Test
+    void first_link_refuses_a_non_ascii_email_even_if_it_folds_to_an_existing_account() throws Exception {
+        String domain = "@d" + System.nanoTime() + ".entra.test";
+        String user = fx.userWithEmail("Karim Benali", Role.ADMIN, "karim.benali" + domain);
+        // Signe kelvin U+212A à la place du K : toLowerCase(Locale.ROOT) le ramène à « k ».
+        String kelvin = "\u212Aarim.benali" + domain;
+        assertThat(kelvin.toLowerCase(java.util.Locale.ROOT)).isEqualTo("karim.benali" + domain);
+        String oid = EntraTestKeys.newOid();
+        signIn(access(oid), id(oid, kelvin)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.type").value("/problems/sign-in-denied"));
+        assertThat(fx.entraOid(user)).isNull();
+        assertThat(fx.securityPayloads("SSO_LINK", user)).isEmpty();
+        assertThat(fx.securityPayloads("LOGIN", user)).isEmpty();
+        assertThat(linkedEvents(user)).isZero();
+        // Autres rabattements Unicode (s long, i turc sans point, chiffre pleine largeur) : refusés de même.
+        for (String folded : List.of("karim.benal\u0131" + domain, "\u017Fara" + domain, "karim\uFF11" + domain)) {
+            String other = EntraTestKeys.newOid();
+            signIn(access(other), id(other, folded)).andExpect(status().isForbidden());
+        }
+        assertThat(fx.entraOid(user)).isNull();
+        // La vraie adresse (casse et espaces ASCII quelconques) lie toujours le compte.
+        signIn(access(oid), id(oid, " KARIM.Benali" + domain + " ")).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(user));
+        assertThat(fx.entraOid(user)).isEqualTo(oid);
     }
 }

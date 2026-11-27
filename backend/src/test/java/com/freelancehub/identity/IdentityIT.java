@@ -67,7 +67,9 @@ class IdentityIT {
         String otherIssuer = TestTokens.sign(TestTokens.SECRET, "someone-else", "freelance-hub-api", id, 0, Instant.now().plusSeconds(60));
         String otherKey = TestTokens.sign("another-secret-0123456789-abcdefghijkl", "freelance-hub-next-dev", "freelance-hub-api", id, 0, Instant.now().plusSeconds(60));
         String expired = TestTokens.sign(TestTokens.SECRET, "freelance-hub-next-dev", "freelance-hub-api", id, 0, Instant.now().minusSeconds(120));
-        for (String token : new String[] {otherAudience, otherIssuer, otherKey, expired}) {
+        // E8-SEC-08 : sans expiration, un jeton local resterait valable indéfiniment ; refusé.
+        String noExpiry = TestTokens.devWithoutExpiry(id, 0);
+        for (String token : new String[] {otherAudience, otherIssuer, otherKey, expired, noExpiry}) {
             mvc.perform(get("/api/identity/me").header("Authorization", "Bearer " + token)).andExpect(status().isUnauthorized());
         }
     }

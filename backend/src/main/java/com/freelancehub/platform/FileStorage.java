@@ -8,7 +8,8 @@ import java.util.regex.Pattern;
 
 /**
  * Stockage privé des fichiers (signatures, pièces justificatives), ADR-0007. Même répertoire et mêmes clés
- * que Next.js ({@code src/lib/storage.ts}, {@code storage-keys.ts}) : chaque backend lit les fichiers de l'autre.
+ * que l'ancienne implémentation Next.js ({@code src/lib/storage.ts}, {@code storage-keys.ts}) : les fichiers déjà
+ * déposés sont lus tels quels.
  * Aucun nom fourni par l'utilisateur n'entre dans un chemin (invariant 9).
  */
 public interface FileStorage {

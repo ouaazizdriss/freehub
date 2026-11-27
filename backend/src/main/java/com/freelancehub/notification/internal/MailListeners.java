@@ -31,9 +31,12 @@ import org.springframework.transaction.annotation.Propagation;
  * Les destinataires et libellés sont relus par l'API des modules au moment du traitement (catalogue 2.5, Q-29), hors
  * transaction ({@code NOT_SUPPORTED}) : aucune connexion n'est retenue pendant le dialogue SMTP. Identifiants
  * d'écoute explicites : ils sont stockés avec chaque publication en attente et ne doivent plus changer (2.5, V-03).
+ * <p>
+ * Seul expéditeur des e-mails (E8b) : actifs par défaut ; {@code freelancehub.notification.enabled=false} les retire
+ * (tests, profils migrate et retention), refusé en production.
  */
 @Component
-@ConditionalOnBooleanProperty("freelancehub.notification.enabled")
+@ConditionalOnBooleanProperty(name = "freelancehub.notification.enabled", matchIfMissing = true)
 class MailListeners {
 
     private static final Logger log = LoggerFactory.getLogger(MailListeners.class);

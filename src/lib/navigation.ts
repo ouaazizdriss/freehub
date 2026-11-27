@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import { Briefcase, CalendarDays, CalendarOff, ClipboardCheck, LayoutDashboard, Users } from "lucide-react";
-import type { Role } from "@/generated/prisma/enums";
+import type { Role } from "@/lib/domain/enums";
 
 /**
  * Routes, rôles autorisés et en-têtes de page — source unique pour la sidebar,

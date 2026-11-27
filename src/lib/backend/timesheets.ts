@@ -7,8 +7,7 @@ import { BackendError } from "./client";
  * (`saveDraft`, `submitTimesheet`, décisions) : mêmes codes INVALID / NOT_FOUND / CONFLICT / LOCKED.
  */
 export type TimesheetActionError =
-  | { ok: false; error: "INVALID"; issues: SubmissionIssue[] }
-  | { ok: false; error: "CONFLICT" | "LOCKED" | "NOT_FOUND" };
+  { ok: false; error: "INVALID"; issues: SubmissionIssue[] } | { ok: false; error: "CONFLICT" | "LOCKED" | "NOT_FOUND" };
 
 export function timesheetError(e: unknown): TimesheetActionError {
   if (!(e instanceof BackendError)) throw e;

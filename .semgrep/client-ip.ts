@@ -1,5 +1,5 @@
 import { headers } from "next/headers";
-import { clientIp } from "@/lib/rate-limit";
+import { clientIp } from "@/lib/client-ip";
 
 export async function bad(request: Request) {
   // ruleid: forwarded-header-read-outside-client-ip

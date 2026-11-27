@@ -18,7 +18,6 @@ import { todayIso } from "@/lib/domain/calendar";
 import { formatEur } from "@/lib/domain/timesheet";
 import { ROUTES } from "@/lib/navigation";
 import { getFreelancer, listMissionOptions } from "@/lib/queries/referential";
-import { toIso } from "@/lib/queries/cra-editor";
 
 export const metadata: Metadata = { title: "Fiche freelance" };
 
@@ -40,7 +39,7 @@ const card = "rounded-card border border-line bg-surface p-5 shadow-card";
 async function Content({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireRole(ROUTES.freelances.roles);
   const { id } = await params;
-  const f = await getFreelancer(user, id);
+  const f = await getFreelancer(id);
   if (!f) notFound();
   const editor = user.role === "ADMIN";
   const today = todayIso();
@@ -127,8 +126,8 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
                     missions={missions.map((m) => ({
                       id: m.id,
                       name: m.name,
-                      start: formatIsoDate(toIso(m.startDate)),
-                      end: formatIsoDate(toIso(m.endDate)),
+                      start: formatIsoDate(m.startDate),
+                      end: formatIsoDate(m.endDate),
                     }))}
                   />
                 </div>

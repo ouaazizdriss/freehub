@@ -2,11 +2,14 @@ import { defineConfig, devices } from "@playwright/test";
 import { springEnv } from "./e2e/spring";
 
 /**
- * Tests de bout en bout (Lot 6).
+ * Tests de bout en bout (Lot 6), avec le backend Spring (seul backend, E8b).
+ *   (cd backend && mvn -q package -DskipTests)
  *   E2E_DATABASE_URL=postgresql://…/freelancehub_e2e  E2E_BASE_URL=http://localhost:3200  npm run test:e2e
- * - E2E_DATABASE_URL (obligatoire) : base DÉDIÉE (nom en _e2e ou _test), réinitialisée avant la suite ;
- * - E2E_BASE_URL : serveur déjà démarré SUR CETTE MÊME BASE ; sinon `next dev` est lancé. (Pas `next start` :
- *   la connexion de démo est désactivée en production, volontairement sans exception.)
+ * - E2E_DATABASE_URL (obligatoire) : base DÉDIÉE (nom en _e2e ou _test), migrée (Flyway, jar du backend) et remplie
+ *   (seed) avant la suite ; le backend Spring est démarré sur cette base (e2e/global-setup.ts) ;
+ * - E2E_BASE_URL : serveur Next.js déjà démarré, relié à CE backend (BACKEND_URL, BACKEND_DEV_TOKEN_SECRET de
+ *   e2e/spring.ts) ; sinon `next dev` est lancé. (Pas `next start` : la connexion de démo est désactivée en production,
+ *   volontairement sans exception.)
  * Les tests modifient les données : exécution séquentielle (1 worker).
  */
 const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:3300";
@@ -33,12 +36,14 @@ export default defineConfig({
   webServer: process.env.E2E_BASE_URL
     ? undefined
     : {
-        command: "npx next dev -p 3300",
-        // Page sans accès base : le serveur est prêt avant que globalSetup ne migre et ne remplisse la base.
+        // Interface locale seulement (E8-SEC-15) : la connexion de démo n'est pas exposée au réseau local.
+        command: "npx next dev -p 3300 -H 127.0.0.1",
+        // Page sans appel au backend : le serveur est prêt avant que globalSetup ne migre, remplisse la base et démarre
+        // le backend Spring.
         url: `${baseURL}/verify`,
         reuseExistingServer: false,
-        // E2E_SPRING=1 : mêmes tests, modules aiguillés vers le backend Spring (parité, plan 2.6).
-        env: { DATABASE_URL: process.env.E2E_DATABASE_URL ?? "", AUTH_DEV_LOGIN: "true", ...springEnv() },
+        // Next.js n'a aucun accès à la base : les URL de la base (environnement, fichier .env) lui sont masquées.
+        env: { DATABASE_URL: "", E2E_DATABASE_URL: "", AUTH_DEV_LOGIN: "true", ...springEnv() },
         timeout: 120_000,
       },
 });

@@ -15,9 +15,11 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Golden test des e-mails : les cas sont produits par les modèles TypeScript ({@code src/__tests__/golden-mail-export.test.ts}).
- * Objets, textes, formats de mois et de date, masquage des adresses et nettoyage des en-têtes doivent être identiques
- * octet pour octet : un e-mail envoyé par Spring ne doit pas se distinguer de celui de Next.js.
+ * Golden test des e-mails. Les cas ({@code golden/mail-cases.json}) ont été produits par les anciens modèles TypeScript
+ * ({@code src/__tests__/golden-mail-export.test.ts}, {@code src/lib/notify.ts}), supprimés en E8b : ils sont figés
+ * depuis. L'implémentation Java est désormais la référence ; ne jamais régénérer ces cas. Objets, textes, formats de
+ * mois et de date, masquage des adresses et nettoyage des en-têtes restent identiques octet pour octet à ceux que
+ * Next.js envoyait.
  */
 class MailTemplatesGoldenTest {
 

@@ -1,14 +1,13 @@
 import "server-only";
 import { getCurrentUser, type CurrentUser } from "@/lib/auth/dal";
-import { db } from "@/lib/db";
-import type { Role } from "@/generated/prisma/enums";
+import type { Role } from "@/lib/domain/enums";
 import { securityEvent } from "@/lib/security-log";
-import { loadDocument, sealTimesheet, type TimesheetDocument } from "./content";
 
 /**
  * Contrôle d'accès des Route Handlers : codes HTTP explicites plutôt qu'une redirection.
  * Les téléchargements ne sont servis qu'à une navigation de l'application elle-même (ou saisie
  * directe) : un lien ou une redirection depuis un autre site est refusé (en-tête Sec-Fetch-Site).
+ * Le backend Spring applique ensuite le périmètre, les limites de débit et les en-têtes du fichier.
  */
 export async function authorize(roles?: readonly Role[], request?: Request): Promise<CurrentUser | Response> {
   const site = request?.headers.get("sec-fetch-site");
@@ -30,38 +29,16 @@ export async function authorize(roles?: readonly Role[], request?: Request): Pro
 }
 
 /**
- * Document d'un CRA (périmètre vérifié). Un CRA soumis/validé sans code (données antérieures
- * au Lot 3, seed) est scellé à la volée avant la génération.
+ * Identifiant d'enregistrement transmis à Spring dans un chemin : UUID (identifiants créés par Spring et le seed) ou
+ * cuid (données antérieures à la migration). Tout autre segment est refusé avant l'appel (E8-SEC-13) : ni chemin
+ * encodé (`..%2F`), ni autre route de Spring sous le même préfixe (`mine`).
  */
-export async function documentFor(user: CurrentUser, id: string): Promise<TimesheetDocument | null> {
-  const doc = await loadDocument(user, id);
-  if (!doc || doc.authCode || (doc.status !== "SUBMITTED" && doc.status !== "VALIDATED")) return doc;
-  await db.$transaction((tx) => sealTimesheet(tx, id, { onlyIfUnsealed: true }));
-  return loadDocument(user, id);
+const RECORD_ID = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|c[a-z0-9]{24})$/i;
+
+export function isRecordId(id: string): boolean {
+  return RECORD_ID.test(id);
 }
 
-export async function logDownload(user: CurrentUser, timesheetId: string, action: "PDF_DOWNLOAD" | "XLSX_DOWNLOAD") {
-  await db.auditLog.create({ data: { actorId: user.id, entity: "Timesheet", entityId: timesheetId, action } });
-}
-
-/** Nom de fichier ASCII sûr pour Content-Disposition. */
-export function fileName(...parts: string[]): string {
-  return parts
-    .join("-")
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[^A-Za-z0-9._-]+/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/^-|-$/g, "");
-}
-
-export function fileResponse(body: Buffer, type: string, name: string, disposition: "inline" | "attachment") {
-  return new Response(new Uint8Array(body), {
-    headers: {
-      "Content-Type": type,
-      "Content-Disposition": `${disposition}; filename="${name}"`,
-      "Cache-Control": "private, no-store",
-      "X-Content-Type-Options": "nosniff",
-    },
-  });
-}
+/** Limite de débit atteinte (429 du backend Spring), même réponse qu'avant la migration. */
+export const tooManyRequests = () =>
+  new Response("Trop de requêtes : réessayez dans quelques minutes.", { status: 429, headers: { "Retry-After": "60" } });

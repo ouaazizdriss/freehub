@@ -17,8 +17,10 @@ import org.springframework.stereotype.Component;
  * avant, par la plateforme, et n'arrivent jamais ici. Le rôle et l'état actif ne viennent jamais du jeton :
  * un compte désactivé ou dont la session a été révoquée est refusé à la requête suivante.
  * <ul>
- *   <li>Jeton Entra : utilisateur lié par {@code oid} (liaison faite à la première connexion, par
- *       {@code POST /api/identity/sign-in/entra} ou, module identity non basculé, par Next.js) ;</li>
+ *   <li>Jeton Entra (déjà vérifié par la plateforme : tenant, audience, application web appelante, {@code exp} et
+ *       {@code iat} présents) : utilisateur lié par {@code oid}, liaison faite à la première connexion par
+ *       {@code POST /api/identity/sign-in/entra} ; refusé s'il a été émis avant la dernière révocation des sessions
+ *       ({@code "sessionsRevokedAt"}, E8-SEC-02) : déconnexion, canal service, désactivation… ;</li>
  *   <li>jeton local (développement) : {@code sub} = identifiant applicatif, {@code sv} = version de session.</li>
  * </ul>
  */
@@ -48,6 +50,8 @@ class BearerUserConverter implements Converter<Jwt, AbstractAuthenticationToken>
                     .filter(a -> sv instanceof Number n && n.intValue() == a.sessionVersion());
         }
         String oid = jwt.getClaimAsString("oid");
-        return oid == null ? Optional.empty() : accounts.findByEntraOid(oid);
+        if (oid == null) return Optional.empty();
+        return accounts.findEntraAccount(oid).filter(a -> !a.revokedFor(jwt.getIssuedAt()))
+                .map(AccountRepository.EntraAccount::account);
     }
 }

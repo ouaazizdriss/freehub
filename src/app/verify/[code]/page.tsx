@@ -4,11 +4,7 @@ import { CircleCheck, CircleX, TriangleAlert } from "lucide-react";
 import { connection } from "next/server";
 import { formatDateTime, formatMonth } from "@/lib/domain/calendar";
 import { formatDays, formatEur } from "@/lib/domain/timesheet";
-import { AUTH_CODE_PATTERN } from "@/lib/documents/auth-code";
-import { verifyAuthCode } from "@/lib/documents/content";
-import { clientIp, limited } from "@/lib/rate-limit";
 import { backend, BackendError } from "@/lib/backend/client";
-import { usesSpring } from "@/lib/backend/modules";
 
 type VerifyView = {
   kind: "current" | "superseded";
@@ -26,6 +22,9 @@ type VerifyView = {
   };
 };
 
+/** Format des codes CRA-MMAA-PO-CLÉ (même contrôle que Spring) : une référence mal formée n'est pas transmise. */
+const CODE_FORMAT = /^CRA-\d{4}-[0-9A-Z]{1,8}-[0-9A-Z]{10}$/;
+
 type SpringVerify = {
   kind: "current" | "superseded";
   intact: boolean;
@@ -42,8 +41,9 @@ type SpringVerify = {
 };
 
 /**
- * Module documents basculé (E5) : Spring applique la limite « verify » par IP (transmise par Next.js),
- * valide le format et recalcule le code. "limited" : trop de vérifications depuis cette adresse.
+ * Vérification par le module documents de Spring : il applique la limite « verify » par IP (transmise par Next.js dans
+ * X-Client-IP), valide le format (404 si mal formé) et recalcule le code depuis la base. "limited" : trop de
+ * vérifications depuis cette adresse.
  */
 async function verifyWithSpring(code: string): Promise<VerifyView | null | "limited"> {
   try {
@@ -80,8 +80,6 @@ export default function VerifyCodePage({ params }: { params: Promise<{ code: str
 
 async function Result({ params }: { params: Promise<{ code: string }> }) {
   await connection();
-  const spring = usesSpring("documents");
-  if (!spring && (await limited("verify", await clientIp()))) return tooMany();
   const raw = (await params).code;
   let code: string;
   try {
@@ -89,21 +87,16 @@ async function Result({ params }: { params: Promise<{ code: string }> }) {
   } catch {
     code = raw.toUpperCase();
   }
-  const found: VerifyView | null | "limited" = spring
-    ? await verifyWithSpring(code)
-    : AUTH_CODE_PATTERN.test(code)
-      ? await verifyAuthCode(code)
-      : null;
+  const found = CODE_FORMAT.test(code) ? await verifyWithSpring(code) : null;
   if (found === "limited") return tooMany();
-  const result = found;
-  return render(code, result);
+  return render(code, found);
 }
 
 function tooMany() {
   return (
-      <section role="status" className="rounded-card border border-line bg-surface p-6 text-[13.5px] text-ink-3 shadow-card">
-        Trop de vérifications depuis votre adresse : réessayez dans une minute.
-      </section>
+    <section role="status" className="rounded-card border border-line bg-surface p-6 text-[13.5px] text-ink-3 shadow-card">
+      Trop de vérifications depuis votre adresse : réessayez dans une minute.
+    </section>
   );
 }
 

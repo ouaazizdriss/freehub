@@ -2,7 +2,7 @@
 
 | Fiche | |
 |---|---|
-| Statut | Accepté (rétroactif) |
+| Statut | Accepté (rétroactif) — repris dans l'API (platform/FileStorage, E3) ; module Next.js supprimé en E8 |
 | Date | 2026-11-04 (lots 3–4) · consignée le 2026-11-11 |
 | Décideurs | Développeur unique |
 | Exigences et contraintes liées | ENF-SEC-06, ENF-CONT-03, ENF-PORT-03 |

@@ -1,6 +1,8 @@
-// C4 niveau 2 — conteneurs, cible Spring Modulith. Rendu : dot -Tpng -Gdpi=200 2.1-conteneurs-cible.dot -o 2.1-conteneurs-cible.png
+// C4 niveau 2 — conteneurs, cible Spring Modulith telle que construite sur la branche feat/spring-modulith (après E8).
+// Rendu : dot -Tpng -Gdpi=200 2.1-conteneurs-cible.dot -o 2.1-conteneurs-cible.png
 digraph conteneurs_cible {
-  graph [rankdir=LR, fontname="DejaVu Sans", fontsize=11, nodesep=0.35, ranksep=0.9, pad=0.3, bgcolor="white"];
+  graph [rankdir=LR, fontname="DejaVu Sans", fontsize=11, nodesep=0.35, ranksep=0.9, pad=0.3, bgcolor="white",
+         label="Cadre : Freelance Hub, cible construite sur la branche feat/spring-modulith (production non migrée)", labelloc="t", fontcolor="#243b53"];
   node  [fontname="DejaVu Sans", fontsize=10, shape=box, style="rounded,filled", color="#9aa5b1", fillcolor="#f5f7fa", margin="0.15,0.08"];
   edge  [fontname="DejaVu Sans", fontsize=8.5, color="#5f6b7a", fontcolor="#3e4c59"];
 
@@ -8,22 +10,27 @@ digraph conteneurs_cible {
   tiers [label="Tiers vérificateur", style="rounded,dashed", fillcolor="white"];
 
   subgraph cluster_hub {
-    label="Freelance Hub (cible, Proposé — ADR-0009)"; style="rounded"; color="#243b53"; fontcolor="#243b53";
-    spa [label="Application web (SPA)\nReact + TypeScript,\ntypes générés depuis OpenAPI"];
-    api [label="Backend Spring Boot 4.1\nSpring Modulith 2.1, Java 21+\n13 modules, API REST /api/{module},\n@Scheduled + ShedLock", fillcolor="#243b53", fontcolor="white", color="#243b53"];
-    migrate [label="Même image, profil « migrate »\nFlyway (rôle propriétaire)"];
-    db [label="PostgreSQL 16\nschéma inchangé + event_publication\n(registre des événements)", shape=cylinder, fillcolor="#e6f0fa", color="#486581"];
-    files [label="Stockage objet\n(S3 / Azure Blob — à décider)", shape=folder];
+    label=""; style="rounded"; color="#243b53";
+    next [label="Interface Next.js 16 (option F1)\n(Node, image standalone)\npages, Server Actions, relais de fichiers,\nsession Auth.js — sans accès à la base"];
+    spa [label="SPA React (option F2)\nProposé — Q-34", style="rounded,dashed", fillcolor="white"];
+    api [label="Backend Spring Boot 4.1\nSpring Modulith 2.1, Java 21\n13 modules, API REST /api/{module},\nrelances planifiées (ShedLock)", fillcolor="#243b53", fontcolor="white", color="#243b53"];
+    jobs [label="Même image, tâches ponctuelles\nprofil « migrate » : Flyway (propriétaire)\nprofil « retention » : purge (fh_retention),\nlancée par un planificateur externe"];
+    db [label="PostgreSQL 16\nschéma inchangé + event_publication,\nshedlock, vues reporting_*", shape=cylinder, fillcolor="#e6f0fa", color="#486581"];
+    files [label="Fichiers : STORAGE_DIR\n(volume du backend)\nstockage objet à décider (Q-04)", shape=folder];
   }
   entra [label="Microsoft Entra ID"];
   smtp  [label="SMTP"];
 
-  users -> spa [label="HTTPS"];
-  spa -> api [label="JSON / HTTPS\nsession (cookie)"];
-  tiers -> api [label="GET /api/verify/{code}", style=dashed];
-  api -> db [label="JPA (écritures), JdbcClient (lectures)\nrôle fh_app"];
-  migrate -> db [label="DDL"];
+  users -> next [label="HTTPS"];
+  users -> spa [style=dashed];
+  tiers -> next [label="/verify/[code]", style=dashed];
+  next -> api [label="JSON / HTTPS, jeton Bearer\n(utilisateur ou canal service)"];
+  spa -> api [label="JSON / HTTPS\nsession (cookie)", style=dashed];
+  next -> entra [label="OIDC (Auth.js),\njeton de service"];
+  api -> entra [label="clés publiques (JWKS)", style=dotted];
+  api -> db [label="JdbcClient, rôle fh_app"];
+  jobs -> db [label="propriétaire / fh_retention"];
   api -> files;
-  api -> entra [label="oauth2Login (OIDC)"];
+  jobs -> files [label="fichiers orphelins", style=dotted];
   api -> smtp [label="après commit,\nreprise via registre"];
 }

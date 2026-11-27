@@ -7,13 +7,15 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Relances quotidiennes (remplace l'appel de {@code POST /api/cron/reminders} par un planificateur externe). Actives
- * seulement si le module est basculé ET {@code freelancehub.notification.reminders.enabled=true} (faux par défaut) :
- * jamais deux planificateurs à la fois, sauf erreur de configuration, auquel cas {@code ReminderLog} empêche tout
- * doublon. Heure du fuseau métier ; une exécution supplémentaire le même jour ne renvoie rien et réessaie les échecs.
+ * Relances quotidiennes, planifiées par Spring seul (la route cron de Next.js n'existe plus depuis E8b). Actives par
+ * défaut ; {@code freelancehub.notification.enabled=false} ou {@code freelancehub.notification.reminders.enabled=false}
+ * les retire : aucune relance ne part alors (refusé en production). ShedLock : une instance à la fois ; une exécution
+ * qui en chevauche une autre ne renvoie rien ({@code ReminderLog}). Heure du fuseau métier ; une exécution
+ * supplémentaire le même jour ne renvoie rien et réessaie les échecs.
  */
 @Component
-@ConditionalOnProperty(prefix = "freelancehub.notification", name = {"enabled", "reminders.enabled"}, havingValue = "true")
+@ConditionalOnProperty(prefix = "freelancehub.notification", name = {"enabled", "reminders.enabled"}, havingValue = "true",
+        matchIfMissing = true)
 class ReminderSchedule {
 
     private final Reminders reminders;

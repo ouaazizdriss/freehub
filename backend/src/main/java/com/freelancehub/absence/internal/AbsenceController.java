@@ -1,8 +1,8 @@
 package com.freelancehub.absence.internal;
 
 import com.freelancehub.shared.ApiException;
+import com.freelancehub.shared.Checks;
 import java.time.YearMonth;
-import java.time.format.DateTimeParseException;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -43,10 +43,8 @@ class AbsenceController {
 
     @GetMapping("/board")
     AbsenceService.Board board(@RequestParam String month) {
-        try {
-            return service.board(YearMonth.parse(month));
-        } catch (DateTimeParseException e) {
-            throw new ApiException.Validation("Mois invalide (AAAA-MM).");
-        }
+        YearMonth parsed = Checks.parseMonth(month);
+        if (parsed == null) throw new ApiException.Validation("Mois invalide (AAAA-MM).");
+        return service.board(parsed);
     }
 }

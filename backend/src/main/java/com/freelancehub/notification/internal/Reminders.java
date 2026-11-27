@@ -21,8 +21,8 @@ import org.springframework.stereotype.Service;
  * Relances (portage de {@code POST /api/cron/reminders}) : J-3 avant l'échéance de la période de clôture, rappel aux
  * freelances dont un CRA attendu n'est ni soumis ni validé ; lendemain de l'échéance, avis de retard. Une relance par
  * (freelance, mois, type), réservée dans {@code ReminderLog} (contrainte d'unicité) AVANT l'envoi : deux exécutions
- * qui se chevauchent, ou les deux planificateurs pendant la bascule, n'envoient jamais deux fois. Échec d'envoi : la
- * réservation est retirée pour qu'une nouvelle exécution réessaie.
+ * qui se chevauchent (verrou expiré, rattrapage par {@link #run(LocalDate)}) n'envoient jamais deux fois. Échec
+ * d'envoi : la réservation est retirée pour qu'une nouvelle exécution réessaie.
  * <p>
  * Pas de transaction englobante : chaque réservation est validée seule, avant l'envoi. {@link #run(LocalDate)} rejoue
  * une journée (tests, rattrapage) ; la tâche planifiée est {@link ReminderSchedule}.

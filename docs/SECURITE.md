@@ -2,6 +2,17 @@
 
 Date : 4 novembre 2026 · Version auditée : branche `main` (lots 0 à 6) · Rapport PDF : `docs/rapport-securite.pdf`
 
+> **Depuis E8b (branche `feat/spring-modulith`, 26 nov. 2026)** : le backend Spring est le seul backend ; le serveur
+> Next.js n'accède plus à la base, au SMTP ni au stockage (`backend/README.md`). Les constats ci-dessous décrivent
+> l'implémentation auditée (Next.js + Prisma) : leurs fichiers ont été supprimés ou remplacés et leurs corrections
+> portées dans les modules Spring (scellement, e-mails, purge, limites de débit, journal de sécurité, contrôles de
+> démarrage `ProductionChecks`). La route des relances et `CRON_SECRET` n'existent plus (tâche planifiée du backend).
+> Le nouvel audit, sur la version Spring (critère de l'étape E8, plan 2.6), a été fait le 26 nov. 2026 :
+> `security/AUDIT_REPORT_E8.md` (aucun constat critique, élevé ni moyen ; 10 constats faibles ou pour information
+> corrigés le jour même, voir son § « Statut des corrections »). Analyse Semgrep du même jour, après ces corrections :
+> `security/SEMGREP_REPORT_2026-11-26.pdf` (0 vulnérabilité confirmée, 15 faux positifs justifiés, plan PC-01 à
+> PC-10). Les sections « Rotation des secrets » et « Recommandations » sont à jour.
+
 ## Synthèse
 
 - **Aucune vulnérabilité critique ou élevée ne reste ouverte.** 16 constats corrigés, 3 risques acceptés et justifiés (dépendances non exploitables).
@@ -247,11 +258,11 @@ dans le dépôt). Chaque étape est un redéploiement.
 | Secret | Procédure | Effet |
 |---|---|---|
 | `AUTH_SECRET` (sessions) | 1. `AUTH_SECRET_PREVIOUS` ← ancien secret, `AUTH_SECRET` ← nouveau. 2. Après `SESSION_MAX_HOURS` (10 h), retirer `AUTH_SECRET_PREVIOUS`. | Aucune déconnexion ; les jetons existants restent lisibles jusqu'à leur expiration. |
-| `AUTH_CODE_SECRET` (codes d'authenticité) | `AUTH_CODE_SECRET_PREVIOUS` ← ancien secret (liste séparée par des virgules), `AUTH_CODE_SECRET` ← nouveau. **Conserver l'ancien** tant que des PDF émis avec lui doivent rester vérifiables (10 ans). | Les nouveaux CRA sont scellés avec le nouveau secret ; les anciens PDF restent « conformes ». |
+| `AUTH_CODE_SECRET` (codes d'authenticité, backend Spring) | `AUTH_CODE_SECRET_PREVIOUS` ← ancien secret (liste séparée par des virgules), `AUTH_CODE_SECRET` ← nouveau. **Conserver l'ancien** tant que des PDF émis avec lui doivent rester vérifiables (10 ans). Toujours distinct de `AUTH_SECRET` (Next.js). | Les nouveaux CRA sont scellés avec le nouveau secret ; les anciens PDF restent « conformes ». |
 | `AUTH_CODE_SECRET` compromis | Rotation ci-dessus **sans** conserver l'ancien secret, puis rescellement des CRA soumis/validés (nouveaux codes) et information des destinataires : les PDF déjà émis ne sont plus vérifiables. | Un faussaire ne peut plus produire de code valide. |
-| `CRON_SECRET` | Mettre à jour le planificateur et l'application dans la même fenêtre. | Une relance quotidienne au plus est manquée (rattrapage `?date=`). |
-| `AUTH_MICROSOFT_ENTRA_ID_SECRET` | Créer un nouveau secret client dans Entra ID, déployer, puis supprimer l'ancien dans Entra ID. | Aucune interruption. |
-| Mots de passe PostgreSQL (`fh_app`, `fh_retention`) | `ALTER ROLE … PASSWORD …`, mise à jour de `DATABASE_URL`, redéploiement. | Bref refus de connexion pendant le redéploiement. |
+| `AUTH_MICROSOFT_ENTRA_ID_SECRET` | Créer un nouveau secret client dans Entra ID, déployer, puis supprimer l'ancien dans Entra ID. Il sert aussi au jeton de service de Next.js (canal service, ADR-0030). | Aucune interruption. |
+| Mots de passe PostgreSQL (`fh_app`, `fh_retention`) | `ALTER ROLE … PASSWORD …`, puis mise à jour de `DATABASE_PASSWORD` du backend (`fh_app`, redéploiement) ou de `RETENTION_DATABASE_PASSWORD` de la commande de purge. Next.js ne détient aucun identifiant de base. | Bref refus de connexion pendant le redéploiement du backend. |
+| `SMTP_URL` (identifiants SMTP, backend Spring) | Nouveau mot de passe chez le fournisseur, mise à jour de `SMTP_URL`, redéploiement du backend. | Les e-mails en échec pendant la fenêtre sont repris automatiquement (registre des publications). |
 
 ## Recommandations (hors code)
 
@@ -260,8 +271,10 @@ dans le dépôt). Chaque étape est un redéploiement.
 - **Réseau** : Reverse proxy / WAF avec limitation par IP en amont ; TLS 1.2+ ; AUTH_URL et AUTH_TRUST_HOST renseignés ; `TRUSTED_PROXY_HOPS` égal au nombre de proxys qui ajoutent l'adresse vue à `X-Forwarded-For` (l'application n'accepte pas de trafic direct, sinon l'IP serait falsifiable) ; le proxy transmet l'hôte public dans `X-Forwarded-Host` (contrôle CSRF des Server Actions), et `APP_URL` est fourni au build comme à l'exécution (il alimente `serverActions.allowedOrigins`).
 - **CSP** : Passer à une CSP à nonce (script-src sans 'unsafe-inline') lorsque le coût du rendu dynamique est acceptable.
 - **Dépendances** : Activer Dependabot / npm audit en CI ; suivre exceljs (DEP-3) et eslint-config-next (DEP-2).
-- **Secrets** : Coffre-fort (Key Vault) pour AUTH_SECRET, AUTH_CODE_SECRET, CRON_SECRET et SMTP ; rotation documentée (la rotation d'AUTH_CODE_SECRET invalide les codes déjà émis : à planifier).
-- **Supervision** : Alertes sur les événements LOGIN_DENIED, ACCESS_DENIED, CROSS_SITE_REQUEST_BLOCKED et CRON_UNAUTHORIZED répétés.
+- **Secrets** : Coffre-fort (Key Vault) pour AUTH_SECRET (Next.js), AUTH_CODE_SECRET, SMTP_URL et les mots de passe de base (backend Spring) ; rotation documentée (la rotation d'AUTH_CODE_SECRET invalide les codes déjà émis : à planifier).
+- **Supervision** : Alertes sur les événements LOGIN_DENIED, ACCESS_DENIED, CROSS_SITE_REQUEST_BLOCKED et LOGOUT_REVOCATION_FAILED répétés.
+- **Déploiement (version Spring)** : lancer la commande `migrate`, puis rejouer `backend/db/roles.sql` à chaque livraison qui ajoute une migration (V17 : journal d'audit en ajout seul ; `fh_app` n'a plus que INSERT et SELECT sur `AuditLog`). Spring refuse de démarrer, sans jamais ouvrir son port, si un contrôle de production échoue ou si la base est injoignable (E8-SEC-01) : corriger puis relancer, il n'y a pas de mode dégradé. Les commandes `migrate` et `retention` exigent `sslmode=require` ou `verify-full` vers une base distante (E8-SEC-06).
+- **Exposition réseau** : hors conteneur, Spring (`server.address`) et `npm run dev` n'écoutent que sur 127.0.0.1 (E8-SEC-15) ; l'image du backend écoute sur toutes les interfaces du conteneur (`SERVER_ADDRESS=0.0.0.0`) : ne publier son port que vers le proxy, jamais sur Internet.
 
 ## Reproduire l'analyse
 

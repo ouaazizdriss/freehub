@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 
-// Vérification publique d'un document, par conception : la saisie est encodée ici, puis validée par
-// AUTH_CODE_PATTERN sur /verify/[code], avec une limite par IP.
+// Vérification publique d'un document, par conception : la saisie est encodée ici, puis son format est contrôlé sur
+// /verify/[code] et le code vérifié par le backend Spring, avec une limite par IP.
 // nosemgrep: server-action-missing-authz, server-action-input-not-validated
 async function lookup(formData: FormData) {
   "use server";

@@ -54,6 +54,7 @@ class ProblemHandler {
         }
         ResponseEntity.BodyBuilder b = ResponseEntity.status(e.status()).contentType(PROBLEM);
         if (e instanceof ApiException.RateLimited) b.header(HttpHeaders.RETRY_AFTER, "60");
+        if (e instanceof ApiException.Busy) b.header(HttpHeaders.RETRY_AFTER, "5");
         return b.body(body(e, req.getRequestURI()));
     }
 

@@ -9,6 +9,9 @@ import com.freelancehub.shared.Ids;
 import com.freelancehub.shared.Role;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -22,9 +25,23 @@ import org.springframework.transaction.annotation.Transactional;
 class AccountRepository implements Accounts {
 
     private static final String SELECT = """
-            SELECT u.id, u.name, u.email, u.role::text AS role, u.active, u."sessionVersion", f.id AS "freelancerId"
+            SELECT u.id, u.name, u.email, u.role::text AS role, u.active, u."sessionVersion", u."sessionsRevokedAt",
+                   f.id AS "freelancerId"
               FROM "User" u LEFT JOIN "Freelancer" f ON f."userId" = u.id
             """;
+
+    /**
+     * Compte désigné par un jeton Entra, avec la borne de révocation de ses sessions (E8-SEC-02, V16) : un jeton d'accès
+     * Entra émis avant {@code sessionsRevokedAt} est refusé ; nulle tant qu'aucune session n'a été révoquée. Les
+     * horodatages de la base sont en UTC sans fuseau (ADR-0028).
+     */
+    record EntraAccount(Account account, Instant sessionsRevokedAt) {
+
+        /** Jeton émis avant la dernière révocation (ou sans date d'émission alors qu'une révocation a eu lieu). */
+        boolean revokedFor(Instant issuedAt) {
+            return sessionsRevokedAt != null && (issuedAt == null || issuedAt.isBefore(sessionsRevokedAt));
+        }
+    }
 
     private final JdbcClient jdbc;
     private final ApplicationEventPublisher events;
@@ -39,8 +56,24 @@ class AccountRepository implements Accounts {
         return jdbc.sql(SELECT + " WHERE u.id = :id").param("id", userId).query(AccountRepository::map).optional();
     }
 
-    Optional<Account> findByEntraOid(String oid) {
-        return jdbc.sql(SELECT + " WHERE u.\"entraOid\" = :oid").param("oid", oid).query(AccountRepository::map).optional();
+    /** Compte lié à une identité Entra ({@code oid}), avec sa borne de révocation (API métier, connexion). */
+    Optional<EntraAccount> findEntraAccount(String oid) {
+        return jdbc.sql(SELECT + " WHERE u.\"entraOid\" = :oid").param("oid", oid)
+                .query((rs, i) -> new EntraAccount(map(rs, i), instant(rs.getObject("sessionsRevokedAt", LocalDateTime.class))))
+                .optional();
+    }
+
+    /**
+     * Nouvelle connexion Entra dont le jeton d'accès a été émis un peu avant la borne de révocation (horloge d'Entra,
+     * iat antidaté ; tolérance vérifiée par {@link SignIn}) : borne ramenée à cet iat, pour que la nouvelle session reste
+     * utilisable. Sans effet si la borne a changé entre-temps : une révocation concurrente l'emporte.
+     */
+    @Transactional
+    void lowerSessionsRevokedAt(String userId, Instant expected, Instant issuedAt) {
+        jdbc.sql("""
+                UPDATE "User" SET "sessionsRevokedAt" = :iat, "updatedAt" = now()
+                 WHERE id = :id AND "sessionsRevokedAt" = :expected
+                """).param("iat", utc(issuedAt)).param("expected", utc(expected)).param("id", userId).update();
     }
 
     /** Connexion de démo : compte par e-mail (déjà en minuscules). */
@@ -112,7 +145,7 @@ class AccountRepository implements Accounts {
         int n = jdbc.sql("""
                 UPDATE "User" SET active = :active,
                        "deactivatedAt" = CASE WHEN :active THEN NULL ELSE now() END,
-                       "sessionVersion" = "sessionVersion" + 1, "updatedAt" = now()
+                       "sessionVersion" = "sessionVersion" + 1, "sessionsRevokedAt" = now(), "updatedAt" = now()
                  WHERE id = :id
                 """).param("active", active).param("id", userId).update();
         if (n == 0) throw new ApiException.NotFound();
@@ -124,11 +157,16 @@ class AccountRepository implements Accounts {
         revoke(userId);
     }
 
-    /** Révocation de toutes les sessions ; {@code false} si le compte n'existe pas. */
+    /**
+     * Révocation de toutes les sessions : version de session + 1 (jetons locaux, sessions Next.js) et borne de révocation
+     * des jetons Entra (E8-SEC-02) ; {@code false} si le compte n'existe pas.
+     */
     @Transactional
     boolean revoke(String userId) {
-        return jdbc.sql("UPDATE \"User\" SET \"sessionVersion\" = \"sessionVersion\" + 1, \"updatedAt\" = now() WHERE id = :id")
-                .param("id", userId).update() > 0;
+        return jdbc.sql("""
+                UPDATE "User" SET "sessionVersion" = "sessionVersion" + 1, "sessionsRevokedAt" = now(), "updatedAt" = now()
+                 WHERE id = :id
+                """).param("id", userId).update() > 0;
     }
 
     @Override
@@ -139,6 +177,14 @@ class AccountRepository implements Accounts {
                 .query((rs, i) -> new PersonalData(rs.getString("name"), rs.getString("email"),
                         Role.valueOf(rs.getString("role")), rs.getBoolean("active"), rs.getTimestamp("createdAt").toInstant()))
                 .optional();
+    }
+
+    private static Instant instant(LocalDateTime utc) {
+        return utc == null ? null : utc.toInstant(ZoneOffset.UTC);
+    }
+
+    private static LocalDateTime utc(Instant instant) {
+        return LocalDateTime.ofInstant(instant, ZoneOffset.UTC);
     }
 
     private static Account map(ResultSet rs, int row) throws SQLException {

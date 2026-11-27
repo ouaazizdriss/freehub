@@ -2,7 +2,7 @@
 
 | Fiche | |
 |---|---|
-| Statut | Accepté (rétroactif) |
+| Statut | Accepté (rétroactif) — sur la branche, Next.js réduit à l'interface en E8 (ADR-0009, ADR-0030) ; inchangé en production (main) |
 | Date | 2026-11-02 (décision) · consignée le 2026-11-11 |
 | Décideurs | Développeur unique, sur recommandation du dossier de design |
 | Exigences et contraintes liées | ENF-MAINT-02, ENF-PORT-01 ; 1.2 C-ORG-01, C-ORG-02, Q-11 |

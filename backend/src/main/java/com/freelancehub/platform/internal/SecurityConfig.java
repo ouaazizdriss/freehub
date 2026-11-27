@@ -44,6 +44,8 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>autres {@code /api/**} : un utilisateur, relu en base par le convertisseur du module identity ; un jeton de
  *       service y est refusé (403, {@code ACCESS_DENIED}).</li>
  * </ul>
+ * Sur les deux chaînes, un jeton Entra n'est admis que demandé par l'application web ({@code azp} ou {@code appid} =
+ * {@code freelancehub.auth.entra.web-client-id}, {@link JwtConfig}) : un autre client du tenant reçoit 401.
  */
 @Configuration
 @EnableWebSecurity

@@ -15,9 +15,10 @@ import org.springframework.stereotype.Component;
  * publication en échec ; elle est resoumise toutes les {@code retry.interval} dès qu'elle a plus de {@code retry.min-age}
  * (5 minutes) depuis sa dernière tentative, jusqu'au retour du service. Les publications laissées en cours par un arrêt
  * brutal sont republiées au redémarrage ({@code republish-outstanding-events-on-restart}). Au plus 20 en vol à la fois.
+ * Active avec les écouteurs ({@code freelancehub.notification.enabled}, vrai par défaut).
  */
 @Component
-@ConditionalOnBooleanProperty("freelancehub.notification.enabled")
+@ConditionalOnBooleanProperty(name = "freelancehub.notification.enabled", matchIfMissing = true)
 class PublicationRetry {
 
     private final IncompleteEventPublications publications;

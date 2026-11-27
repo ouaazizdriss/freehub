@@ -20,7 +20,9 @@ import java.util.Optional;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Signature et pièces justificatives (portage de {@code signature-actions.ts} et d'{@code uploadDocument}). */
 @Service
@@ -38,14 +40,17 @@ class ComplianceService implements Signatures, ComplianceRecords {
     private final RateLimits rateLimits;
     private final Referential referential;
     private final ApplicationEventPublisher events;
+    private final TransactionTemplate transactions;
+    private final ImageSlots imageSlots = new ImageSlots(ImageSlots.PERMITS, ImageSlots.WAIT);
 
     ComplianceService(JdbcClient jdbc, FileStorage storage, RateLimits rateLimits, Referential referential,
-                      ApplicationEventPublisher events) {
+                      ApplicationEventPublisher events, PlatformTransactionManager transactionManager) {
         this.jdbc = jdbc;
         this.storage = storage;
         this.rateLimits = rateLimits;
         this.referential = referential;
         this.events = events;
+        this.transactions = new TransactionTemplate(transactionManager);
     }
 
     @Override
@@ -83,24 +88,27 @@ class ComplianceService implements Signatures, ComplianceRecords {
     /**
      * Dépôt de la signature du freelance (PNG/JPG ≤ 1 Mo), réencodée en PNG. L'ancienne image n'est jamais
      * supprimée ici : un CRA soumis peut l'avoir figée (nettoyage par la rétention).
+     * Le décodage (borné en taille et en concurrence, E8-SEC-05) précède la transaction : une attente ou un décodage ne
+     * retient aucune connexion à la base. Le fichier, la ligne et l'événement d'audit sont écrits dans une transaction.
      */
-    @Transactional
     void uploadSignature(byte[] input) {
         CurrentUser user = CurrentUser.get().require(Role.FREELANCE);
         if (!rateLimits.allow(RateLimits.Limit.SIGNATURE_UPLOAD, user.id()))
             throw new ApiException.Validation("Trop de dépôts : réessayez dans une heure.");
         if (input == null || input.length == 0) throw new ApiException.Validation("Choisissez une image.");
         if (input.length > MAX_SIGNATURE_BYTES) throw new ApiException.Validation("Image trop lourde (1 Mo maximum).");
-        byte[] png = SignatureImages.normalize(input);
+        byte[] png = imageSlots.run(() -> SignatureImages.normalize(input));
         if (user.freelancerId() == null) throw new ApiException.Validation("Fiche freelance introuvable.");
-        String key = FileStorage.newKey("signatures", "png");
-        storage.put(key, png);
-        jdbc.sql("""
-                INSERT INTO "Signature" (id, "freelancerId", "fileKey", "mimeType")
-                VALUES (:id, :f, :key, 'image/png')
-                ON CONFLICT ("freelancerId") DO UPDATE SET "fileKey" = :key, "mimeType" = 'image/png', "uploadedAt" = now()
-                """).param("id", Ids.newId()).param("f", user.freelancerId()).param("key", key).update();
-        events.publishEvent(new ComplianceEvents.SignatureReplaced(user.id(), user.freelancerId(), key));
+        transactions.executeWithoutResult(status -> {
+            String key = FileStorage.newKey("signatures", "png");
+            storage.put(key, png);
+            jdbc.sql("""
+                    INSERT INTO "Signature" (id, "freelancerId", "fileKey", "mimeType")
+                    VALUES (:id, :f, :key, 'image/png')
+                    ON CONFLICT ("freelancerId") DO UPDATE SET "fileKey" = :key, "mimeType" = 'image/png', "uploadedAt" = now()
+                    """).param("id", Ids.newId()).param("f", user.freelancerId()).param("key", key).update();
+            events.publishEvent(new ComplianceEvents.SignatureReplaced(user.id(), user.freelancerId(), key));
+        });
     }
 
     /** Signature du freelance connecté (jamais celle d'un autre). */

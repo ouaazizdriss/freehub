@@ -9,7 +9,6 @@ import { PageSkeleton } from "@/components/shell/skeletons";
 import { Avatar } from "@/components/ui/avatar";
 import { requireRole } from "@/lib/auth/dal";
 import { poHealth, type FreelancerStatus } from "@/lib/domain/alerts";
-import { todayIso } from "@/lib/domain/calendar";
 import { formatDays, formatEur } from "@/lib/domain/timesheet";
 import { ROUTES } from "@/lib/navigation";
 import { listFreelancers, listManagers, listMissions, type FreelancerRow } from "@/lib/queries/referential";
@@ -77,26 +76,14 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
           </Link>
         ) : null}
       </nav>
-      {view === "freelances" ? (
-        <FreelancerList user={user} filter={one(params.filtre)} q={one(params.q)} />
-      ) : (
-        <MissionList user={user} editor={editor} />
-      )}
+      {view === "freelances" ? <FreelancerList filter={one(params.filtre)} q={one(params.q)} /> : <MissionList editor={editor} />}
     </div>
   );
 }
 
-async function FreelancerList({
-  user,
-  filter: rawFilter,
-  q,
-}: {
-  user: Awaited<ReturnType<typeof requireRole>>;
-  filter?: string;
-  q?: string;
-}) {
+async function FreelancerList({ filter: rawFilter, q }: { filter?: string; q?: string }) {
   const filter: Filter = rawFilter && Object.hasOwn(FILTERS, rawFilter) ? (rawFilter as Filter) : "ALL";
-  const rows = await listFreelancers(user, todayIso());
+  const rows = await listFreelancers();
   const query = (q ?? "").trim().toLowerCase().slice(0, 80);
   const visible = rows.filter(
     (r) =>
@@ -224,8 +211,8 @@ async function FreelancerList({
   );
 }
 
-async function MissionList({ user, editor }: { user: Awaited<ReturnType<typeof requireRole>>; editor: boolean }) {
-  const [missions, managers] = await Promise.all([listMissions(user), editor ? listManagers() : Promise.resolve([])]);
+async function MissionList({ editor }: { editor: boolean }) {
+  const [missions, managers] = await Promise.all([listMissions(), editor ? listManagers() : Promise.resolve([])]);
   return (
     <div className="flex flex-col gap-4">
       {editor ? (

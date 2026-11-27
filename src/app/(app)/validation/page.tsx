@@ -46,10 +46,10 @@ async function ValidationContent({ searchParams }: { searchParams: SearchParams 
   const filterParam = first(params.statut);
   const filter: QueueFilter = isFilter(filterParam) ? filterParam : "SUBMITTED";
 
-  const [counts, rows] = await Promise.all([queueCounts(user), listQueue(user, filter)]);
+  const [counts, rows] = await Promise.all([queueCounts(), listQueue(filter)]);
   const requested = first(params.cra);
   const selectedId = requested ?? rows[0]?.id;
-  const detail = selectedId ? await getValidationDetail(user, selectedId) : null;
+  const detail = selectedId ? await getValidationDetail(selectedId) : null;
   const index = rows.findIndex((r) => r.id === detail?.id);
   // Après une décision, on passe au CRA suivant de la file (ou au précédent en fin de liste).
   const nextId = index >= 0 ? (rows[index + 1]?.id ?? rows[index - 1]?.id ?? null) : (rows[0]?.id ?? null);

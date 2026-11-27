@@ -2,9 +2,9 @@ import { expect, test, type Page } from "@playwright/test";
 import { login } from "./helpers";
 
 /**
- * Parité des écritures E2/E3 (plan 2.6, § 5.1) : référentiel (mission, BC, freelance, contrat, désactivation,
- * réactivation), pièce justificative, absence (déclaration puis annulation) et signature. Le même spec passe avec
- * l'implémentation Next.js + Prisma et avec les modules basculés vers Spring (E2E_SPRING=1).
+ * Écritures du référentiel (mission, BC, freelance, contrat, désactivation, réactivation), pièce justificative, absence
+ * (déclaration puis annulation) et signature, de bout en bout par le backend Spring (écrit pour la parité E2/E3 du
+ * plan 2.6, § 5.1, quand les deux implémentations coexistaient).
  */
 const run = Date.now().toString(36);
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -12,10 +12,7 @@ const inDays = (n: number) => iso(new Date(Date.now() + n * 86_400_000));
 
 // PDF minimal (en-tête %PDF- vérifié sur le contenu) et PNG 4×4 noir.
 const PDF = Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n");
-const PNG = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAADElEQVR4nGNgIB0AAAA0AAF2Xq7DAAAAAElFTkSuQmCC",
-  "base64",
-);
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAADElEQVR4nGNgIB0AAAA0AAF2Xq7DAAAAAElFTkSuQmCC", "base64");
 
 function form(page: Page, submit: string) {
   return page.locator("form", { has: page.getByRole("button", { name: submit }) });

@@ -35,7 +35,7 @@ const ALERT_DOT: Record<AlertLevel, string> = { danger: "bg-danger", warning: "b
 async function Content() {
   const user = await requireRole(ROUTES.pilotage.roles);
   const today = todayIso();
-  const d = await dashboard(user, today);
+  const d = await dashboard();
   const budgetRatio = d.kpis.budgetHalfDays > 0 ? d.kpis.consumedHalfDays / d.kpis.budgetHalfDays : 0;
   const deposited = d.closing.validated + d.closing.toValidate;
   const depositedPct = d.closing.expected > 0 ? Math.round((deposited / d.closing.expected) * 100) : 100;

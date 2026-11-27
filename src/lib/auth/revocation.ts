@@ -1,5 +1,5 @@
 /**
- * Déconnexions que Spring n'a pas pu enregistrer (service injoignable, ADR-0030) : sans Prisma, Next.js ne peut plus
+ * Déconnexions que Spring n'a pas pu enregistrer (service injoignable, ADR-0030) : sans accès à la base, Next.js ne peut pas
  * incrémenter `sessionVersion` lui-même. Pour rester « fail closed » autant que possible, l'instance refuse elle-même
  * les sessions concernées jusqu'à leur expiration absolue (24 h au plus, SESSION_MAX_HOURS) : même utilisateur, même
  * version de session, authentifiées avant la déconnexion. Une nouvelle connexion (heure d'authentification postérieure)

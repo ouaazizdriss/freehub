@@ -87,4 +87,35 @@ class ComplianceIT extends ApiTest {
         mvc.perform(as(user, get("/api/compliance/documents/mine"))).andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].kind").value("URSSAF"));
     }
+
+    /** PNG dont l'en-tête annonce w × h, avec des données d'image quelconques (jamais décodées si refusé d'emblée). */
+    private static byte[] pngHeader(int w, int h) throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write(new byte[] {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'});
+        byte[] ihdr = java.nio.ByteBuffer.allocate(13).putInt(w).putInt(h).put((byte) 8).put((byte) 6).put((byte) 0)
+                .put((byte) 0).put((byte) 0).array();
+        for (Object[] c : new Object[][] {{"IHDR", ihdr}, {"IDAT", new byte[64]}, {"IEND", new byte[0]}}) {
+            byte[] type = ((String) c[0]).getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+            byte[] data = (byte[]) c[1];
+            java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+            crc.update(type);
+            crc.update(data);
+            out.write(java.nio.ByteBuffer.allocate(12 + data.length).putInt(data.length).put(type).put(data)
+                    .putInt((int) crc.getValue()).array());
+        }
+        return out.toByteArray();
+    }
+
+    /** E8-SEC-05 : un PNG de 4000 × 4000 (accepté auparavant, 16 Mpx) est refusé dès son en-tête, en 400. */
+    @Test
+    void signature_beyond_the_pixel_budget_is_refused_before_decoding() throws Exception {
+        String user = userWith(Role.FREELANCE, "Karim");
+        String f = fx.freelancer(user);
+        mvc.perform(as(user, multipart(HttpMethod.PUT, "/api/compliance/signature")
+                        .file(new MockMultipartFile("signature", "bombe.png", "image/png", pngHeader(4000, 4000)))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Image trop grande (4 mégapixels au plus) : recadrez la signature."));
+        assertThat(fx.audits("Signature", f, "UPLOAD")).isZero();
+        mvc.perform(as(user, get("/api/compliance/signature"))).andExpect(status().isNotFound());
+    }
 }

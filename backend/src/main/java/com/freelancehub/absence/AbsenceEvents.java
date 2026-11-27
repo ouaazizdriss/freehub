@@ -7,8 +7,7 @@ import java.util.Map;
 
 /**
  * Événements du module absence. {@code managers} : destinataires de l'avis (managers des missions en cours sur
- * la période). Module notification basculé (E6) : il envoie l'e-mail après commit ; sinon Next.js l'envoie lui-même à
- * partir de la réponse de l'API, tant que BACKEND_NOTIFICATION n'est pas « spring ».
+ * la période), prévenus par le module notification après commit.
  */
 public final class AbsenceEvents {
 

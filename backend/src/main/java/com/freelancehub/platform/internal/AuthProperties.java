@@ -7,8 +7,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * Authentification des appels (ADR-0025, ADR-0030).
  * <ul>
  *   <li>{@code entra.tenant-id} et {@code entra.audience} : jetons d'accès Entra transmis par Next.js (production) ;</li>
- *   <li>{@code entra.web-client-id} : identifiant de l'application web Next.js. Audience des jetons d'identité de la
- *       connexion, et seul appelant admis pour le canal service ; obligatoire en production avec Entra ;</li>
+ *   <li>{@code entra.web-client-id} : identifiant de l'application web Next.js. Seule application appelante admise
+ *       ({@code azp} ou {@code appid} des jetons d'accès : API métier, connexion, canal service) et audience des jetons
+ *       d'identité de la connexion ; absente, tout jeton Entra est refusé. Obligatoire en production avec Entra ;</li>
  *   <li>{@code entra.service-role} : rôle d'application du jeton de service (défaut {@code FreelanceHub.Service}) ;</li>
  *   <li>{@code entra.jwk-set-uri} : tests seulement (clés de test) ; vide = clés publiées du tenant. Refusé en
  *       production ({@code ProductionChecks}) ;</li>

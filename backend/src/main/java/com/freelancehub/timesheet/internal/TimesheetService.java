@@ -223,8 +223,8 @@ class TimesheetService {
     // ---------- Soumission ----------
 
     /**
-     * Manager à prévenir : Next.js envoie l'e-mail à partir de cet avis tant que BACKEND_NOTIFICATION n'est pas
-     * « spring » ; sinon le module notification l'envoie après commit (écoute de {@code TimesheetSubmitted}).
+     * Manager à prévenir, rendu dans la réponse ; l'e-mail part du module notification après commit (écoute de
+     * {@code TimesheetSubmitted}).
      */
     record ManagerNotice(String to, String managerName, String mission) {}
 

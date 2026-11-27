@@ -51,7 +51,7 @@ import tools.jackson.databind.json.JsonMapper;
  * E7 : export RGPD ({@code GET /api/gdpr/export}, mêmes champs et même ordre que la route Next.js) et purge de rétention
  * (portage de scripts/retention.ts) : simulation, application en fh_retention, anonymisation, verrous des CRA figés
  * intacts hors de la transaction de la purge, fichiers supprimés après validation (clés contrôlées). Rôles de
- * prisma/roles.sql créés dans la base de test ; stockage dans un dossier temporaire propre au test.
+ * backend/db/roles.sql créés dans la base de test ; stockage dans un dossier temporaire propre au test.
  */
 @TestPropertySource(properties = {
         "freelancehub.retention.enabled=true",
@@ -87,11 +87,11 @@ class GdprIT extends ApiTest {
         registry.add("freelancehub.storage.dir", STORAGE::toString);
     }
 
-    /** prisma/roles.sql (rôles fh_rw, fh_app, fh_retention et droits), comme en production, puis mots de passe locaux. */
+    /** backend/db/roles.sql (rôles fh_rw, fh_app, fh_retention et droits), comme en production, puis mots de passe locaux. */
     @BeforeEach
     void roles() throws Exception {
         if (rolesReady) return;
-        String script = Files.readString(Path.of("../prisma/roles.sql"));
+        String script = Files.readString(Path.of("db/roles.sql")); // répertoire courant : backend/
         try (Connection c = dataSource.getConnection(); Statement s = c.createStatement()) {
             s.execute(script);
             s.execute("ALTER ROLE fh_retention PASSWORD '" + RETENTION_PASSWORD + "'");
@@ -539,6 +539,56 @@ class GdprIT extends ApiTest {
                 assertThatThrownBy(() -> refused.run(true)).isInstanceOf(IllegalStateException.class);
             }
         }
+    }
+
+    /**
+     * E8-SEC-04 : journal d'audit et de sécurité en ajout seul. Rôle applicatif (backend/db/roles.sql) : ajout et lecture,
+     * ni modification ni suppression (droits) ; tout autre rôle, propriétaire et superutilisateur compris : refusés par
+     * le trigger de V17, sauf dans la transaction de la purge (fh_retention, couverte par
+     * {@link #purge_simulates_then_applies_like_retention_ts}).
+     */
+    @Test
+    void audit_log_is_append_only_outside_the_retention_purge() throws Exception {
+        String actor = fx.user("Karim Benali", Role.FREELANCE);
+        String row = Ids.newId();
+        audit(actor, "Security", actor, "LOGIN", "{\"provider\": \"dev\"}", utcNow());
+        try (Connection app = DriverManager.getConnection(connection.getJdbcUrl(), "fh_app", APP_PASSWORD);
+             Statement st = app.createStatement()) {
+            // Ce que fait l'application (AuditJournal) : ajout puis relecture.
+            assertThat(st.executeUpdate("INSERT INTO \"AuditLog\" (id, \"actorId\", entity, \"entityId\", action) VALUES ('"
+                    + row + "', NULL, 'Security', 'anonyme', 'LOGIN_DENIED')")).isEqualTo(1);
+            try (var rs = st.executeQuery("SELECT count(*) FROM \"AuditLog\" WHERE id = '" + row + "'")) {
+                assertThat(rs.next() && rs.getInt(1) == 1).isTrue();
+            }
+            // Effacer ses traces : refusé par les droits, même avec le réglage de la purge.
+            assertThatThrownBy(() -> st.executeUpdate("UPDATE \"AuditLog\" SET payload = NULL WHERE \"actorId\" = '" + actor + "'"))
+                    .hasMessageContaining("AuditLog").satisfies(e -> assertThat(e.getMessage()).containsAnyOf("permission", "droit"));
+            assertThatThrownBy(() -> st.executeUpdate("DELETE FROM \"AuditLog\" WHERE id = '" + row + "'"))
+                    .satisfies(e -> assertThat(e.getMessage()).containsAnyOf("permission", "droit"));
+            assertThatThrownBy(() -> st.executeUpdate("TRUNCATE \"AuditLog\""))
+                    .satisfies(e -> assertThat(e.getMessage()).containsAnyOf("permission", "droit"));
+            app.setAutoCommit(false);
+            st.execute("SELECT set_config('app.retention_purge', 'on', true)");
+            assertThatThrownBy(() -> st.executeUpdate("DELETE FROM \"AuditLog\" WHERE id = '" + row + "'"))
+                    .satisfies(e -> assertThat(e.getMessage()).containsAnyOf("permission", "droit"));
+            app.rollback();
+        }
+        // Superutilisateur des tests (propriétaire du schéma) : le trigger refuse hors de la transaction de la purge.
+        assertThatThrownBy(() -> jdbc.sql("UPDATE \"AuditLog\" SET payload = NULL WHERE \"actorId\" = :a").param("a", actor).update())
+                .hasMessageContaining("Journal d'audit : modification interdite");
+        assertThatThrownBy(() -> jdbc.sql("DELETE FROM \"AuditLog\" WHERE id = :id").param("id", row).update())
+                .hasMessageContaining("Journal d'audit : suppression interdite");
+        assertThat(count("SELECT count(*) FROM \"AuditLog\" WHERE id = :p0", row)).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM \"AuditLog\" WHERE \"actorId\" = :p0 AND payload IS NOT NULL", actor)).isEqualTo(1);
+        // Dans une transaction qui active la purge (superutilisateur : fh_retention_purge() vrai), permis ; annulé ici.
+        new TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(dataSource))
+                .executeWithoutResult(status -> {
+                    JdbcClient tx = JdbcClient.create(dataSource);
+                    tx.sql("SELECT set_config('app.retention_purge', 'on', true)").query(String.class).single();
+                    assertThat(tx.sql("DELETE FROM \"AuditLog\" WHERE id = :id").param("id", row).update()).isEqualTo(1);
+                    status.setRollbackOnly();
+                });
+        assertThat(count("SELECT count(*) FROM \"AuditLog\" WHERE id = :p0", row)).isEqualTo(1);
     }
 
     @Test
