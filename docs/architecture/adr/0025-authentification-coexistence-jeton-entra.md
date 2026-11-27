@@ -2,7 +2,7 @@
 
 | Fiche | |
 |---|---|
-| Statut | Proposé — dépend d'ADR-0009 et du choix de frontend F1 (2.6, Q-34) |
+| Statut | Accepté — mis en œuvre (E1) ; chemin Entra non testé sur un vrai tenant (Q-35) |
 | Date | 2026-11-11 |
 | Décideurs | Architecture logicielle ; à valider par le RSSI |
 | Exigences et contraintes liées | ENF-SEC-01, ENF-SEC-03, ENF-SEC-04 ; 1.2 C-TEC-01, C-TEC-02 ; modifie ADR-0003 pour la durée de la migration |

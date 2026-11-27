@@ -1,0 +1,389 @@
+{
+  "generatedBy": "src/__tests__/golden-mail-export.test.ts",
+  "appUrl": "https://hub.example.test//",
+  "mails": [
+    {
+      "name": "validated",
+      "template": "timesheetValidated",
+      "input": {
+        "to": "camille.rey@example.com",
+        "name": "Camille Rey",
+        "year": 2026,
+        "month1": 10,
+        "mission": "Refonte SI Achats",
+        "decidedBy": "Mehdi Tazi"
+      },
+      "expected": {
+        "to": "camille.rey@example.com",
+        "subject": "CRA octobre 2026 validé",
+        "text": "Bonjour Camille Rey,\n\nVotre CRA de octobre 2026 (Refonte SI Achats) a été validé par Mehdi Tazi.\nConsultez-le dans Freelance Hub : https://hub.example.test/cra\n\n— Freelance Hub"
+      }
+    },
+    {
+      "name": "validated-odd",
+      "template": "timesheetValidated",
+      "input": {
+        "to": "x@y.z",
+        "name": "Zoé \"Zaza\" L'Hôte $1 \\ %s {} 😀",
+        "year": 2027,
+        "month1": 2,
+        "mission": "Zoé \"Zaza\" L'Hôte $1 \\ %s {} 😀",
+        "decidedBy": "Zoé \"Zaza\" L'Hôte $1 \\ %s {} 😀"
+      },
+      "expected": {
+        "to": "x@y.z",
+        "subject": "CRA février 2027 validé",
+        "text": "Bonjour Zoé \"Zaza\" L'Hôte $1 \\ %s {} 😀,\n\nVotre CRA de février 2027 (Zoé \"Zaza\" L'Hôte $1 \\ %s {} 😀) a été validé par Zoé \"Zaza\" L'Hôte $1 \\ %s {} 😀.\nConsultez-le dans Freelance Hub : https://hub.example.test/cra\n\n— Freelance Hub"
+      }
+    },
+    {
+      "name": "rejected",
+      "template": "timesheetRejected",
+      "input": {
+        "to": "camille.rey@example.com",
+        "name": "Camille Rey",
+        "year": 2026,
+        "month1": 8,
+        "mission": "Refonte SI",
+        "reason": "Merci de corriger le 3 : « astreinte » manquante.\nEt le 4.",
+        "decidedBy": "Inès Lahlou"
+      },
+      "expected": {
+        "to": "camille.rey@example.com",
+        "subject": "CRA août 2026 : correction demandée",
+        "text": "Bonjour Camille Rey,\n\nInès Lahlou demande une correction de votre CRA de août 2026 (Refonte SI) :\n\n« Merci de corriger le 3 : « astreinte » manquante.\nEt le 4. »\n\nCorrigez puis soumettez à nouveau : https://hub.example.test/cra\n\n— Freelance Hub"
+      }
+    },
+    {
+      "name": "submitted",
+      "template": "timesheetSubmitted",
+      "input": {
+        "to": "mehdi.tazi@example.com",
+        "managerName": "Mehdi Tazi",
+        "freelancer": "Camille Rey",
+        "year": 2026,
+        "month1": 12,
+        "mission": "Refonte SI"
+      },
+      "expected": {
+        "to": "mehdi.tazi@example.com",
+        "subject": "CRA décembre 2026 de Camille Rey à valider",
+        "text": "Bonjour Mehdi Tazi,\n\nCamille Rey a soumis son CRA de décembre 2026 (Refonte SI).\nFile de validation : https://hub.example.test/validation\n\n— Freelance Hub"
+      }
+    },
+    {
+      "name": "submitted-odd",
+      "template": "timesheetSubmitted",
+      "input": {
+        "to": "m@x.fr",
+        "managerName": "Zoé \"Zaza\" L'Hôte $1 \\ %s {} 😀",
+        "freelancer": "Zoé \"Zaza\" L'Hôte $1 \\ %s {} 😀",
+        "year": 2030,
+        "month1": 1,
+        "mission": "Zoé \"Zaza\" L'Hôte $1 \\ %s {} 😀"
+      },
+      "expected": {
+        "to": "m@x.fr",
+        "subject": "CRA janvier 2030 de Zoé \"Zaza\" L'Hôte $1 \\ %s {} 😀 à valider",
+        "text": "Bonjour Zoé \"Zaza\" L'Hôte $1 \\ %s {} 😀,\n\nZoé \"Zaza\" L'Hôte $1 \\ %s {} 😀 a soumis son CRA de janvier 2030 (Zoé \"Zaza\" L'Hôte $1 \\ %s {} 😀).\nFile de validation : https://hub.example.test/validation\n\n— Freelance Hub"
+      }
+    },
+    {
+      "name": "reminder-j3",
+      "template": "reminder",
+      "input": {
+        "to": "c@x.fr",
+        "name": "Camille Rey",
+        "year": 2026,
+        "month1": 11,
+        "deadline": "2026-12-05",
+        "kind": "J-3"
+      },
+      "expected": {
+        "to": "c@x.fr",
+        "subject": "Rappel : CRA novembre 2026 à déposer avant le 5 décembre",
+        "text": "Bonjour Camille Rey,\n\nVotre CRA de novembre 2026 est à déposer avant le 5 décembre.\nSaisir et soumettre : https://hub.example.test/cra\n\n— Freelance Hub"
+      }
+    },
+    {
+      "name": "reminder-late",
+      "template": "reminder",
+      "input": {
+        "to": "c@x.fr",
+        "name": "Camille Rey",
+        "year": 2026,
+        "month1": 12,
+        "deadline": "2027-01-05",
+        "kind": "LATE"
+      },
+      "expected": {
+        "to": "c@x.fr",
+        "subject": "CRA décembre 2026 en retard",
+        "text": "Bonjour Camille Rey,\n\nL'échéance du 5 janvier est passée et votre CRA de décembre 2026 n'a pas été soumis.\nMerci de le déposer au plus vite : https://hub.example.test/cra\n\n— Freelance Hub"
+      }
+    },
+    {
+      "name": "absence-declared-leave",
+      "template": "absenceDeclared",
+      "input": {
+        "to": "m@x.fr",
+        "managerName": "Mehdi Tazi",
+        "freelancer": "Camille Rey",
+        "kind": "LEAVE",
+        "start": "2026-12-01",
+        "end": "2026-12-05"
+      },
+      "expected": {
+        "to": "m@x.fr",
+        "subject": "Absence déclarée : Camille Rey",
+        "text": "Bonjour Mehdi Tazi,\n\nCamille Rey a déclaré : Congé du 1 décembre au 5 décembre.\nPlan de charge : https://hub.example.test/absences\n\n— Freelance Hub"
+      }
+    },
+    {
+      "name": "absence-declared-sick",
+      "template": "absenceDeclared",
+      "input": {
+        "to": "m@x.fr",
+        "managerName": "Zoé \"Zaza\" L'Hôte $1 \\ %s {} 😀",
+        "freelancer": "Zoé \"Zaza\" L'Hôte $1 \\ %s {} 😀",
+        "kind": "SICK",
+        "start": "2026-08-15",
+        "end": "2026-08-31"
+      },
+      "expected": {
+        "to": "m@x.fr",
+        "subject": "Absence déclarée : Zoé \"Zaza\" L'Hôte $1 \\ %s {} 😀",
+        "text": "Bonjour Zoé \"Zaza\" L'Hôte $1 \\ %s {} 😀,\n\nZoé \"Zaza\" L'Hôte $1 \\ %s {} 😀 a déclaré : Arrêt maladie du 15 août au 31 août.\nPlan de charge : https://hub.example.test/absences\n\n— Freelance Hub"
+      }
+    },
+    {
+      "name": "absence-cancelled-unavailable",
+      "template": "absenceCancelled",
+      "input": {
+        "to": "m@x.fr",
+        "managerName": "Salma Berrada",
+        "freelancer": "Yanis Alaoui",
+        "kind": "UNAVAILABLE",
+        "start": "2027-01-01",
+        "end": "2027-02-01"
+      },
+      "expected": {
+        "to": "m@x.fr",
+        "subject": "Absence annulée : Yanis Alaoui",
+        "text": "Bonjour Salma Berrada,\n\nL'absence de Yanis Alaoui (Indisponibilité du 1 janvier au 1 février) a été annulée.\nPlan de charge : https://hub.example.test/absences\n\n— Freelance Hub"
+      }
+    },
+    {
+      "name": "absence-cancelled-leave",
+      "template": "absenceCancelled",
+      "input": {
+        "to": "m@x.fr",
+        "managerName": "Mehdi Tazi",
+        "freelancer": "Camille Rey",
+        "kind": "LEAVE",
+        "start": "2028-02-29",
+        "end": "2028-03-02"
+      },
+      "expected": {
+        "to": "m@x.fr",
+        "subject": "Absence annulée : Camille Rey",
+        "text": "Bonjour Mehdi Tazi,\n\nL'absence de Camille Rey (Congé du 29 février au 2 mars) a été annulée.\nPlan de charge : https://hub.example.test/absences\n\n— Freelance Hub"
+      }
+    },
+    {
+      "name": "account-linked",
+      "template": "accountLinked",
+      "input": {
+        "to": "camille.rey@example.com",
+        "name": "Camille Rey"
+      },
+      "expected": {
+        "to": "camille.rey@example.com",
+        "subject": "Votre compte Freelance Hub a été associé à votre identité Microsoft",
+        "text": "Bonjour Camille Rey,\n\nVotre compte Freelance Hub vient d'être associé à votre identité Microsoft. Si vous n'êtes pas à l'origine de cette connexion, prévenez immédiatement l'administrateur.\n\n— Freelance Hub"
+      }
+    },
+    {
+      "name": "account-linked-odd",
+      "template": "accountLinked",
+      "input": {
+        "to": "x@y.z",
+        "name": "Zoé \"Zaza\" L'Hôte $1 \\ %s {} 😀"
+      },
+      "expected": {
+        "to": "x@y.z",
+        "subject": "Votre compte Freelance Hub a été associé à votre identité Microsoft",
+        "text": "Bonjour Zoé \"Zaza\" L'Hôte $1 \\ %s {} 😀,\n\nVotre compte Freelance Hub vient d'être associé à votre identité Microsoft. Si vous n'êtes pas à l'origine de cette connexion, prévenez immédiatement l'administrateur.\n\n— Freelance Hub"
+      }
+    }
+  ],
+  "months": [
+    {
+      "year": 2026,
+      "month1": 1,
+      "label": "janvier 2026"
+    },
+    {
+      "year": 2026,
+      "month1": 2,
+      "label": "février 2026"
+    },
+    {
+      "year": 2026,
+      "month1": 3,
+      "label": "mars 2026"
+    },
+    {
+      "year": 2026,
+      "month1": 4,
+      "label": "avril 2026"
+    },
+    {
+      "year": 2026,
+      "month1": 5,
+      "label": "mai 2026"
+    },
+    {
+      "year": 2026,
+      "month1": 6,
+      "label": "juin 2026"
+    },
+    {
+      "year": 2026,
+      "month1": 7,
+      "label": "juillet 2026"
+    },
+    {
+      "year": 2026,
+      "month1": 8,
+      "label": "août 2026"
+    },
+    {
+      "year": 2026,
+      "month1": 9,
+      "label": "septembre 2026"
+    },
+    {
+      "year": 2026,
+      "month1": 10,
+      "label": "octobre 2026"
+    },
+    {
+      "year": 2026,
+      "month1": 11,
+      "label": "novembre 2026"
+    },
+    {
+      "year": 2026,
+      "month1": 12,
+      "label": "décembre 2026"
+    },
+    {
+      "year": 2030,
+      "month1": 12,
+      "label": "décembre 2030"
+    }
+  ],
+  "longDates": [
+    {
+      "date": "2026-01-01",
+      "label": "1 janvier"
+    },
+    {
+      "date": "2026-02-01",
+      "label": "1 février"
+    },
+    {
+      "date": "2026-03-31",
+      "label": "31 mars"
+    },
+    {
+      "date": "2026-08-15",
+      "label": "15 août"
+    },
+    {
+      "date": "2026-12-05",
+      "label": "5 décembre"
+    },
+    {
+      "date": "2027-01-05",
+      "label": "5 janvier"
+    },
+    {
+      "date": "2028-02-29",
+      "label": "29 février"
+    }
+  ],
+  "masks": [
+    {
+      "input": "camille.rey@example.com",
+      "output": "c***@example.com"
+    },
+    {
+      "input": "a@b",
+      "output": "a***@b"
+    },
+    {
+      "input": "@x.fr",
+      "output": "***@x.fr"
+    },
+    {
+      "input": "abc",
+      "output": "***"
+    },
+    {
+      "input": "",
+      "output": "—"
+    },
+    {
+      "input": "x@",
+      "output": "***"
+    },
+    {
+      "input": "a@b@c",
+      "output": "a***@b"
+    },
+    {
+      "input": "é@x.fr",
+      "output": "é***@x.fr"
+    },
+    {
+      "input": "😀@x.fr",
+      "output": "\ud83d***@x.fr"
+    }
+  ],
+  "headers": [
+    {
+      "input": "a\r\nb",
+      "output": "a b"
+    },
+    {
+      "input": "\n  x  \r",
+      "output": "x"
+    },
+    {
+      "input": "Objet ligne",
+      "output": "Objet ligne"
+    },
+    {
+      "input": " nbsp ",
+      "output": "nbsp"
+    },
+    {
+      "input": "﻿bom",
+      "output": "bom"
+    },
+    {
+      "input": "tab\tinside",
+      "output": "tab\tinside"
+    },
+    {
+      "input": "mixte \r\r\n\n fin",
+      "output": "mixte   fin"
+    },
+    {
+      "input": "  bord 　",
+      "output": "bord"
+    }
+  ]
+}

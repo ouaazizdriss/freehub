@@ -1,0 +1,94 @@
+spring:
+  application:
+    name: freelance-hub
+  threads:
+    virtual:
+      enabled: true
+  servlet:
+    multipart:
+      # Pièces : 4 Mo, signature : 1 Mo (contrôlés par le module compliance) ; marge pour l'enveloppe.
+      max-file-size: 5MB
+      max-request-size: 6MB
+  datasource:
+    # Rôle applicatif fh_app (ni superutilisateur, ni propriétaire : prisma/roles.sql).
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/freelancehub}
+    username: ${DATABASE_USER:}
+    password: ${DATABASE_PASSWORD:}
+    hikari:
+      # Colonnes timestamp(3) sans fuseau, en UTC comme les écritures de Prisma.
+      connection-init-sql: SET TIME ZONE 'UTC'
+  flyway:
+    # D8 : migrations exécutées seulement dans le profil migrate, avec le rôle propriétaire.
+    enabled: false
+  modulith:
+    events:
+      jdbc:
+        schema-initialization:
+          enabled: false   # table créée par V12 (fh_app n'a pas de droit DDL)
+      completion-mode: delete
+      # ADR-0014, G-03 : publications non terminées republiées au redémarrage ; en échec, reprises par la tâche du
+      # module notification (PublicationRetry). Une reprise interrompue par un arrêt brutal repasse en échec.
+      republish-outstanding-events-on-restart: true
+      staleness:
+        resubmitted: PT30M
+        check-interval: PT5M
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  health:
+    # Une panne SMTP ne doit pas rendre l'application indisponible (ENF-DISPO-04) : pas de sonde du serveur SMTP.
+    mail:
+      enabled: false
+
+freelancehub:
+  # Stockage des fichiers (ADR-0007) : même dossier que Next.js (STORAGE_DIR, relatif au répertoire courant).
+  storage:
+    dir: ${STORAGE_DIR:storage}
+  app-url: ${APP_URL:http://localhost:3000}
+  auth:
+    # ADR-0025 : jetons d'accès Entra transmis par Next.js (production).
+    entra:
+      tenant-id: ${BACKEND_ENTRA_TENANT_ID:}
+      audience: ${BACKEND_ENTRA_AUDIENCE:}
+      # ADR-0030 : application web Next.js (audience des jetons d'identité de la connexion, seul appelant du canal
+      # service), par défaut la même variable que Next.js ; rôle d'application exigé du jeton de service.
+      web-client-id: ${BACKEND_ENTRA_WEB_CLIENT_ID:${AUTH_MICROSOFT_ENTRA_ID_ID:}}
+      service-role: ${BACKEND_ENTRA_SERVICE_ROLE:FreelanceHub.Service}
+    # Jetons locaux signés par Next.js (développement, e2e). Interdit en production (ProductionChecks).
+    dev-token-secret: ${BACKEND_DEV_TOKEN_SECRET:}
+  auth-code:
+    secret: ${AUTH_CODE_SECRET:}
+    previous: ${AUTH_CODE_SECRET_PREVIOUS:}
+  # E-mails : mêmes variables que Next.js. SMTP_URL smtp:// (STARTTLS exigé) ou smtps:// ; vide : journal seulement,
+  # sauf en production (échec explicite, et ProductionChecks refuse le démarrage).
+  mail:
+    smtp-url: ${SMTP_URL:}
+    from: "${MAIL_FROM:Freelance Hub <no-reply@freelancehub.local>}"
+  # E6 : e-mails après commit et relances par Spring. À activer EN MÊME TEMPS que BACKEND_NOTIFICATION=spring côté
+  # Next.js (un seul expéditeur) ; retour arrière : les deux à faux / local, puis réactiver le cron Next.js.
+  notification:
+    enabled: ${NOTIFICATION_ENABLED:false}
+    reminders:
+      # Remplace l'appel de POST /api/cron/reminders (qui ne relance plus quand BACKEND_NOTIFICATION=spring).
+      enabled: ${NOTIFICATION_REMINDERS_ENABLED:false}
+      cron: "0 0 8 * * *"
+    retry:
+      interval: PT1M
+      min-age: PT5M
+  # E7 : purge RGPD (portage de scripts/retention.ts), commande du profil retention (application-retention.yml).
+  # Jamais active dans l'application web : ses identifiants (rôle fh_retention) ne sont donnés qu'à la commande.
+  retention:
+    enabled: false
+    datasource:
+      url: ${RETENTION_DATABASE_URL:}      # vide : même base que spring.datasource.url
+      username: ${RETENTION_DATABASE_USER:}
+      password: ${RETENTION_DATABASE_PASSWORD:}
+    # Mois de clôture de l'exercice (1 à 12), même variable que retention.ts : CRA conservés 10 ans après la clôture.
+    fiscal-year-end-month: ${FISCAL_YEAR_END_MONTH:12}

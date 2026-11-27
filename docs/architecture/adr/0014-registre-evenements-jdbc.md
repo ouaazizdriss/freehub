@@ -2,14 +2,14 @@
 
 | Fiche | |
 |---|---|
-| Statut | Accepté sur la branche `feat/spring-modulith` — mis en œuvre partiellement (sous réserve d'ADR-0009) |
+| Statut | Accepté — mis en œuvre (E6 : écouteurs après commit, republication au redémarrage, tâche de reprise) |
 | Date | 2026-11-10 (blueprint Spring Modulith) · consignée le 2026-11-11 |
 | Décideurs | À valider avec ADR-0009 (sponsor, DSI, responsable de l'équipe) |
 | Exigences et contraintes liées | ENF-DISPO-04, ENF-OBS-02 |
 
 ## Contexte et problème
 
-Décision D5 du blueprint « Freelance Hub Modulith Blueprint », prise dans le cadre de la migration proposée par ADR-0009. État sur la branche : Table `event_publication` créée par `V12__platform_event_publication.sql`, configuration dans `application.yml` ; tâche de relance à écrire.
+Décision D5 du blueprint « Freelance Hub Modulith Blueprint », prise dans le cadre de la migration proposée par ADR-0009. État sur la branche : table `event_publication` créée par `V12__platform_event_publication.sql`, configuration dans `application.yml` ; écouteurs `@ApplicationModuleListener` du module `notification` et tâche de reprise `PublicationRetry` (E6, `NotificationIT`).
 
 ## Critères de décision
 

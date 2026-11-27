@@ -1,0 +1,14 @@
+spring:
+  flyway:
+    enabled: true
+  modulith:
+    events:
+      completion-mode: delete
+freelancehub:
+  auth:
+    dev-token-secret: test-dev-token-secret-0123456789-abcdef
+  auth-code:
+    secret: test-secret-0123456789-abcdefghijklmnopq
+  # Tests hermétiques : jamais le SMTP_URL de l'environnement (NotificationIT fournit un serveur GreenMail).
+  mail:
+    smtp-url: ""

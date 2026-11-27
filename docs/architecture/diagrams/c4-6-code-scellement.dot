@@ -1,0 +1,21 @@
+// Code — scellement et code d'authenticité — généré par docs/architecture/c4/model.py, ne pas modifier à la main
+digraph c4 {
+  graph [rankdir=TB, fontname="DejaVu Sans", fontsize=11, nodesep=0.45, ranksep=0.9, pad=0.3, bgcolor="white", newrank=true];
+  node [fontname="DejaVu Sans"];
+  edge [fontname="DejaVu Sans", color="#707070", fontcolor="#3E4C59", arrowsize=0.7];
+  c_api [label=<<FONT COLOR="#1F2933"><B>SealedTimesheets</B><BR/><FONT POINT-SIZE="8">[Code: Java]</FONT><BR/><FONT POINT-SIZE="8.5">API publique : charger un CRA scellé<BR/>dans le périmètre, vérifier un code<BR/>(secret courant + anciens).</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#F5F7FA", color="#9AA5B1", penwidth=1.2, width=2.2, margin="0.18,0.10"];
+  c_sealer [label=<<FONT COLOR="#1F2933"><B>Sealer</B><BR/><FONT POINT-SIZE="8">[Code: Java]</FONT><BR/><FONT POINT-SIZE="8.5">Verrouille la ligne (FOR UPDATE), fige<BR/>l&#x27;instantané, calcule et enregistre le<BR/>code.</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#F5F7FA", color="#9AA5B1", penwidth=1.2, width=2.2, margin="0.18,0.10"];
+  c_content [label=<<FONT COLOR="#1F2933"><B>SealedContent</B><BR/><FONT POINT-SIZE="8">[Code: Java]</FONT><BR/><FONT POINT-SIZE="8.5">Contenu couvert par l&#x27;empreinte :<BR/>ordre des champs = format, identique<BR/>au TypeScript.</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#F5F7FA", color="#9AA5B1", penwidth=1.2, width=2.2, margin="0.18,0.10"];
+  c_json [label=<<FONT COLOR="#1F2933"><B>JsonStringify</B><BR/><FONT POINT-SIZE="8">[Code: Java]</FONT><BR/><FONT POINT-SIZE="8.5">Sérialisation identique à<BR/>JSON.stringify (échappements,<BR/>surrogates).</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#F5F7FA", color="#9AA5B1", penwidth=1.2, width=2.2, margin="0.18,0.10"];
+  c_codes [label=<<FONT COLOR="#1F2933"><B>AuthCodes</B><BR/><FONT POINT-SIZE="8">[Code: Java]</FONT><BR/><FONT POINT-SIZE="8.5">SHA-256 du contenu, HMAC-SHA256,<BR/>base32 Crockford, CRA-MMAA-PO-clé ;<BR/>comparaison à temps constant.</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#F5F7FA", color="#9AA5B1", penwidth=1.2, width=2.2, margin="0.18,0.10"];
+  c_storage [label=<<FONT COLOR="#1F2933"><B>FileStorage</B><BR/><FONT POINT-SIZE="8">[Code: Java]</FONT><BR/><FONT POINT-SIZE="8.5">Lecture de l&#x27;image de signature pour<BR/>son empreinte.</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#F5F7FA", color="#9AA5B1", penwidth=1.2, width=2.2, margin="0.18,0.10"];
+  c_golden [label=<<FONT COLOR="#1F2933"><B>Golden tests</B><BR/><FONT POINT-SIZE="8">[Code: Java]</FONT><BR/><FONT POINT-SIZE="8.5">10 cas produits par le TypeScript +<BR/>recalcul des codes réels (4/4).</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#F5F7FA", color="#9AA5B1", penwidth=1.2, width=2.2, margin="0.18,0.10"];
+  c_api -> c_sealer [label=<<FONT POINT-SIZE="8.5">Scelle à la volée les anciens CRA</FONT>>, style=solid];
+  c_api -> c_codes [label=<<FONT POINT-SIZE="8.5">Vérifie un code</FONT>>, style=solid];
+  c_sealer -> c_content [label=<<FONT POINT-SIZE="8.5">Construit le contenu figé</FONT>>, style=solid];
+  c_sealer -> c_storage [label=<<FONT POINT-SIZE="8.5">Empreinte de la signature</FONT>>, style=solid];
+  c_sealer -> c_codes [label=<<FONT POINT-SIZE="8.5">Calcule le code</FONT>>, style=solid];
+  c_content -> c_json [label=<<FONT POINT-SIZE="8.5">canonicalJson()</FONT>>, style=solid];
+  c_golden -> c_content [label=<<FONT POINT-SIZE="8.5">Compare à l&#x27;octet près</FONT>>, style=dashed];
+  c_golden -> c_codes [label=<<FONT POINT-SIZE="8.5">Recalcule les codes réels</FONT>>, style=dashed];
+}

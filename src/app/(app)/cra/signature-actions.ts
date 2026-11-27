@@ -7,6 +7,8 @@ import { requireRole } from "@/lib/auth/dal";
 import { db } from "@/lib/db";
 import { newKey, putFile } from "@/lib/storage";
 import { limited } from "@/lib/rate-limit";
+import { backend, BackendError } from "@/lib/backend/client";
+import { usesSpring } from "@/lib/backend/modules";
 
 export type SignatureResult = { ok: true } | { ok: false; message: string };
 
@@ -27,6 +29,21 @@ const SignatureInput = z.object({
  */
 export async function uploadSignature(formData: FormData): Promise<SignatureResult> {
   const user = await requireRole(["FREELANCE"]);
+  if (usesSpring("compliance")) {
+    // Module compliance basculé (E3) : limite, contrôle du format et réencodage PNG faits par Spring.
+    const parsedRemote = SignatureInput.safeParse({ signature: formData.get("signature") });
+    if (!parsedRemote.success) return { ok: false, message: parsedRemote.error.issues[0]?.message ?? "Choisissez une image." };
+    const form = new FormData();
+    form.set("signature", parsedRemote.data.signature, parsedRemote.data.signature.name);
+    try {
+      await backend("/api/compliance/signature", { method: "PUT", form });
+    } catch (e) {
+      if (e instanceof BackendError && e.status === 400) return { ok: false, message: e.detail };
+      throw e;
+    }
+    refresh();
+    return { ok: true };
+  }
   if (await limited("signatureUpload", user.id)) return { ok: false, message: "Trop de dépôts : réessayez dans une heure." };
   const parsed = SignatureInput.safeParse({ signature: formData.get("signature") });
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Choisissez une image." };

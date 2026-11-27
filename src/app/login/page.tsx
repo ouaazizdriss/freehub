@@ -5,6 +5,31 @@ import { BrandMark } from "@/components/shell/brand-mark";
 import { getCurrentUser } from "@/lib/auth/dal";
 import { db } from "@/lib/db";
 import { homeFor, ROLE_LABELS } from "@/lib/navigation";
+import { backend } from "@/lib/backend/client";
+import { usesSpring } from "@/lib/backend/modules";
+import type { Role } from "@/generated/prisma/enums";
+
+type DemoUser = { email: string; name: string; role: Role };
+
+/**
+ * Comptes de démo actifs, par rôle puis par nom. Module identity basculé (ADR-0030) : lus dans Spring avec le jeton
+ * de service local (réservé au développement), sans accès de Next.js à la base.
+ */
+async function demoAccounts(): Promise<DemoUser[]> {
+  if (usesSpring("identity")) {
+    try {
+      return (await backend<DemoUser[]>("/api/identity/sign-in/dev", { service: true })).data;
+    } catch {
+      console.error("[auth] Comptes de démo indisponibles : backend injoignable.");
+      return [];
+    }
+  }
+  return db.user.findMany({
+    where: { active: true },
+    orderBy: [{ role: "asc" }, { name: "asc" }],
+    select: { email: true, name: true, role: true },
+  });
+}
 
 export const metadata: Metadata = { title: "Connexion" };
 
@@ -18,13 +43,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   if (user) redirect(homeFor(user.role));
 
   const { error } = await searchParams;
-  const demoUsers = devLoginEnabled
-    ? await db.user.findMany({
-        where: { active: true },
-        orderBy: [{ role: "asc" }, { name: "asc" }],
-        select: { email: true, name: true, role: true },
-      })
-    : [];
+  const demoUsers = devLoginEnabled ? await demoAccounts() : [];
 
   // Actions de connexion : publiques par nature (entrée de l'authentification). L'e-mail de démo est
   // validé par Zod dans Credentials.authorize (src/auth.ts).

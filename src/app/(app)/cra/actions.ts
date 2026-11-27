@@ -27,6 +27,9 @@ import {
   toEditableDay,
 } from "@/lib/queries/cra-editor";
 import { Prisma } from "@/generated/prisma/client";
+import { backend } from "@/lib/backend/client";
+import { springSendsMail, usesSpring } from "@/lib/backend/modules";
+import { daysPayload, timesheetError } from "@/lib/backend/timesheets";
 
 const monthKey = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const text = z.string().max(MAX_COMMENT_LENGTH).nullable();
@@ -101,6 +104,19 @@ export async function saveDraft(input: z.input<typeof saveSchema>): Promise<Save
   const parsed = saveSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "INVALID", issues: [] };
   const { poId, month, version } = parsed.data;
+
+  // Module timesheet basculé (E4) : mêmes contrôles et même verrou optimiste côté Spring.
+  if (usesSpring("timesheet")) {
+    try {
+      const { data } = await backend<{ version: number | null; savedAt: string }>("/api/timesheets/draft", {
+        method: "PUT",
+        json: { poId, month, version, days: daysPayload(parsed.data.days) },
+      });
+      return { ok: true, version: data.version, savedAt: data.savedAt };
+    } catch (e) {
+      return timesheetError(e);
+    }
+  }
 
   const ctx = await resolveAssignment(user.id, poId, month);
   if (!ctx) return { ok: false, error: "NOT_FOUND" };
@@ -191,6 +207,32 @@ export async function submitTimesheet(input: z.input<typeof submitSchema>): Prom
   const parsed = submitSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "INVALID", issues: [] };
   const { poId, month, version } = parsed.data;
+
+  // Module timesheet basculé (E4) : soumission, gel et scellement côté Spring ; l'e-mail au manager est envoyé ici
+  // tant que le module notification n'est pas basculé, sinon par Spring après commit (E6).
+  if (usesSpring("timesheet")) {
+    let notice: { to: string; managerName: string; mission: string } | null;
+    try {
+      const { data } = await backend<{ notice: typeof notice }>("/api/timesheets/submit", {
+        method: "POST",
+        json: { poId, month, version },
+      });
+      notice = data.notice;
+    } catch (e) {
+      return timesheetError(e);
+    }
+    if (notice && !springSendsMail("timesheet")) {
+      const [y, m] = month.split("-").map(Number);
+      const n = notice;
+      after(() =>
+        sendMail(
+          timesheetSubmittedMail({ to: n.to, managerName: n.managerName, freelancer: user.name, month: formatMonth(y, m), mission: n.mission }),
+        ).catch((e) => console.error("[notify] manager", e)),
+      );
+    }
+    refresh();
+    return { ok: true };
+  }
 
   const ctx = await resolveAssignment(user.id, poId, month);
   if (!ctx) return { ok: false, error: "NOT_FOUND" };

@@ -2,7 +2,7 @@
 
 | Fiche | |
 |---|---|
-| Statut | Proposé — conditionné aux réponses à Q-11 (compétences) et Q-17 (budget, délais) |
+| Statut | Accepté — mise en œuvre engagée le 19/11/2026 (E0 à E5 faites) ; acceptation formelle à consigner (Q-20) |
 | Date | 2026-11-10 (étude) · consignée le 2026-11-11 |
 | Décideurs | À désigner (sponsor, DSI, responsable de l'équipe — Q-19) |
 | Exigences et contraintes liées | ENF-MAINT-01, ENF-MAINT-03, ENF-INT-05 ; 1.2 C-ORG-01, C-ORG-02, C-TEC-02, C-TEC-03 |

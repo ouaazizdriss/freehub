@@ -1,3 +1,5 @@
+import { serviceScope } from "@/lib/backend/scope";
+
 /**
  * Vérification de la configuration au démarrage du serveur (production) : une configuration
  * dangereuse ou incomplète empêche le démarrage au lieu d'échouer plus tard, en pleine transaction.
@@ -14,6 +16,9 @@ export function register(): void | Promise<void> {
   if (!env("SMTP_URL")) problems.push("SMTP_URL absent : les notifications ne partiraient pas");
   if (env("CRON_SECRET").length < 32) problems.push("CRON_SECRET absent ou trop court (32 caractères minimum)");
   if (!env("AUTH_MICROSOFT_ENTRA_ID_ID") || !env("AUTH_MICROSOFT_ENTRA_ID_SECRET")) problems.push("SSO Entra ID non configuré");
+  // Module identity sur Spring (ADR-0025, ADR-0030) : jeton d'accès de l'utilisateur et jeton de service pour l'API.
+  if (env("BACKEND_IDENTITY") === "spring" && !serviceScope(env("BACKEND_API_SCOPE")))
+    problems.push("BACKEND_API_SCOPE absent ou illisible (<URI de l'API>/<portée>) : obligatoire avec BACKEND_IDENTITY=spring");
   const dbProblem = databaseTransportProblem(env("DATABASE_URL"), env("DATABASE_ALLOW_PLAINTEXT") === "true");
   if (dbProblem) problems.push(dbProblem);
   if (problems.length > 0) throw new Error(`Configuration de production invalide :\n- ${problems.join("\n- ")}`);

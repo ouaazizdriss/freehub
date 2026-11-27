@@ -10,8 +10,11 @@ vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 vi.mock("@/auth", () => ({ auth: async () => session }));
 vi.mock("@/lib/db", () => ({ db: { user: { findUnique: async () => user } } }));
 vi.mock("@/lib/security-log", () => ({ securityEvent: vi.fn() }));
+const backend = vi.fn();
+vi.mock("@/lib/backend/client", () => ({ backend, BackendError: class extends Error {} }));
 
 const { getCurrentUser } = await import("../dal");
+const { forgetFailedRevocations, rememberFailedRevocation } = await import("../revocation");
 const HOUR = 3600;
 const now = () => Math.floor(Date.now() / 1000);
 
@@ -42,5 +45,26 @@ describe("SEC-03 : durée de session absolue", () => {
   it("heure d'authentification dans le futur : refusée", async () => {
     session = { user: { id: "u1" }, sv: 3, at: now() + HOUR };
     expect(await getCurrentUser()).toBeNull();
+  });
+});
+
+describe("ADR-0030 : déconnexion que Spring n'a pas pu enregistrer", () => {
+  beforeEach(() => {
+    vi.unstubAllEnvs();
+    forgetFailedRevocations();
+    backend.mockReset();
+  });
+
+  it("module identity sur Spring : la session déconnectée est refusée sur cette instance, sans appel à Spring", async () => {
+    vi.stubEnv("BACKEND_IDENTITY", "spring");
+    backend.mockResolvedValue({ data: { ...user, sessionVersion: 3 } });
+    session = { user: { id: "u1" }, sv: 3, at: now() - HOUR };
+    expect(await getCurrentUser()).toMatchObject({ id: "u1" });
+    rememberFailedRevocation("u1", 3);
+    expect(await getCurrentUser()).toBeNull();
+    expect(backend).toHaveBeenCalledTimes(1);
+    // Nouvelle connexion, après la déconnexion : acceptée.
+    session = { user: { id: "u1" }, sv: 3, at: now() + 1 };
+    expect(await getCurrentUser()).toMatchObject({ id: "u1" });
   });
 });

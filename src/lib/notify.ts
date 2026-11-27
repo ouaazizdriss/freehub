@@ -1,5 +1,7 @@
 import "server-only";
 import nodemailer, { type Transporter } from "nodemailer";
+import { ABSENCE_LABELS, type AbsenceKind } from "@/lib/domain/absences";
+import { formatLongDate } from "@/lib/domain/calendar";
 import { maskEmail } from "@/lib/security-log";
 
 /**
@@ -7,6 +9,9 @@ import { maskEmail } from "@/lib/security-log";
  * - SMTP_URL défini (ex. smtps://user:pass@smtp.example.com:465) : envoi réel ;
  * - sinon : le message est journalisé (dev, CI) — aucune erreur.
  * Un échec d'envoi n'annule jamais l'action métier : il est journalisé.
+ * Module notification basculé (BACKEND_NOTIFICATION=spring, E6) : le backend Spring envoie les e-mails des actions
+ * qu'il traite et les relances ; ses modèles reproduisent ceux-ci à l'octet près (golden test,
+ * src/__tests__/golden-mail-export.test.ts).
  */
 let transporter: Transporter | null = null;
 
@@ -41,7 +46,7 @@ export function appUrl(path = "/") {
 }
 
 /** Retire les retours à la ligne d'un en-tête (anti-injection d'en-têtes). */
-const header = (s: string) => s.replace(/[\r\n]+/g, " ").trim();
+export const header = (s: string) => s.replace(/[\r\n]+/g, " ").trim();
 
 export type Mail = { to: string; subject: string; text: string };
 
@@ -104,6 +109,43 @@ export function timesheetSubmittedMail(p: {
     subject: `CRA ${p.month} de ${p.freelancer} à valider`,
     text: `Bonjour ${p.managerName},\n\n${p.freelancer} a soumis son CRA de ${p.month} (${p.mission}).\nFile de validation : ${appUrl("/validation")}\n\n— Freelance Hub`,
   };
+}
+
+/**
+ * Première connexion Entra : le titulaire du compte est prévenu (une liaison qu'il n'a pas faite est visible tout de
+ * suite). Envoyé par Spring après commit quand identity et notification sont basculés (ADR-0030, golden test).
+ */
+export function accountLinkedMail(p: { to: string; name: string }): Mail {
+  return {
+    to: p.to,
+    subject: "Votre compte Freelance Hub a été associé à votre identité Microsoft",
+    text: `Bonjour ${p.name},\n\nVotre compte Freelance Hub vient d'être associé à votre identité Microsoft. Si vous n'êtes pas à l'origine de cette connexion, prévenez immédiatement l'administrateur.\n\n— Freelance Hub`,
+  };
+}
+
+type AbsenceNotice = { to: string; managerName: string; freelancer: string; kind: AbsenceKind; start: string; end: string };
+
+const absenceMail = (p: AbsenceNotice, subject: string, body: string): Mail => ({
+  to: p.to,
+  subject,
+  text: `Bonjour ${p.managerName},\n\n${body}\nPlan de charge : ${appUrl("/absences")}\n\n— Freelance Hub`,
+});
+
+/** Avis aux managers des missions concernées (dates ISO AAAA-MM-JJ). */
+export function absenceDeclaredMail(p: AbsenceNotice): Mail {
+  return absenceMail(
+    p,
+    `Absence déclarée : ${p.freelancer}`,
+    `${p.freelancer} a déclaré : ${ABSENCE_LABELS[p.kind]} du ${formatLongDate(p.start)} au ${formatLongDate(p.end)}.`,
+  );
+}
+
+export function absenceCancelledMail(p: AbsenceNotice): Mail {
+  return absenceMail(
+    p,
+    `Absence annulée : ${p.freelancer}`,
+    `L'absence de ${p.freelancer} (${ABSENCE_LABELS[p.kind]} du ${formatLongDate(p.start)} au ${formatLongDate(p.end)}) a été annulée.`,
+  );
 }
 
 export function reminderMail(p: { to: string; name: string; month: string; deadline: string; kind: "J-3" | "LATE" }): Mail {

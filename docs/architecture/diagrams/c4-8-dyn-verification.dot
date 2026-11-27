@@ -1,0 +1,18 @@
+// Dynamique — vérification publique d'un code — généré par docs/architecture/c4/model.py, ne pas modifier à la main
+digraph c4 {
+  graph [rankdir=TB, fontname="DejaVu Sans", fontsize=11, nodesep=0.45, ranksep=0.9, pad=0.3, bgcolor="white", newrank=true];
+  node [fontname="DejaVu Sans"];
+  edge [fontname="DejaVu Sans", color="#707070", fontcolor="#3E4C59", arrowsize=0.7];
+  verifier [label=<<FONT COLOR="white"><B>Tiers vérificateur</B><BR/><FONT POINT-SIZE="9">[Personne externe]</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#686868", color="#5A5A5A", penwidth=1.2, width=2.5, margin="0.18,0.10"];
+  browser [label=<<FONT COLOR="white"><B>Navigateur</B><BR/><FONT POINT-SIZE="9">[Conteneur]</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#438DD5", color="#3C7FC0", penwidth=1.2, width=2.5, margin="0.18,0.10"];
+  web [label=<<FONT COLOR="white"><B>Application web</B><BR/><FONT POINT-SIZE="9">[Conteneur]</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#438DD5", color="#3C7FC0", penwidth=1.2, width=2.5, margin="0.18,0.10"];
+  api [label=<<FONT COLOR="white"><B>API métier</B><BR/><FONT POINT-SIZE="9">[Conteneur]</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#438DD5", color="#3C7FC0", penwidth=1.2, width=2.5, margin="0.18,0.10"];
+  db [label=<<FONT COLOR="white"><B>Base de données</B><BR/><FONT POINT-SIZE="9">[Conteneur : base de données]</FONT></FONT>>, shape=cylinder, style="filled", fillcolor="#438DD5", color="#3C7FC0", penwidth=1.2, width=2.5, margin="0.18,0.10"];
+  verifier -> browser [label=<<FONT POINT-SIZE="11">1. Saisit ou scanne le code imprimé</FONT>>];
+  browser -> web [label=<<FONT POINT-SIZE="11">2. GET /verify/{code}</FONT><BR/><FONT POINT-SIZE="9">[HTTPS]</FONT>>];
+  web -> api [label=<<FONT POINT-SIZE="11">3. GET /api/verify/{code}, IP du visiteur (X-Client-IP), sans jeton</FONT><BR/><FONT POINT-SIZE="9">[HTTPS]</FONT>>];
+  api -> db [label=<<FONT POINT-SIZE="11">4. Limite 30/min par IP ; format validé ; CRA par authCode ou submittedCode</FONT><BR/><FONT POINT-SIZE="9">[JDBC]</FONT>>];
+  api -> api [label=<<FONT POINT-SIZE="11">5. Recalcul du code (secret courant puis anciens), comparaison à temps constant</FONT>>];
+  api -> web [label=<<FONT POINT-SIZE="11">6. Statut (actuel / remplacé), intégrité, champs affichés</FONT><BR/><FONT POINT-SIZE="9">[JSON]</FONT>>];
+  web -> browser [label=<<FONT POINT-SIZE="11">7. « Document authentique » ou « version remplacée »</FONT><BR/><FONT POINT-SIZE="9">[HTML]</FONT>>];
+}

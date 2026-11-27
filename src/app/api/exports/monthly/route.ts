@@ -3,6 +3,8 @@ import { loadMonthDocuments, sealTimesheet } from "@/lib/documents/content";
 import { authorize, fileName, fileResponse } from "@/lib/documents/http";
 import { monthlyWorkbook } from "@/lib/documents/xlsx";
 import { limited, tooManyRequests } from "@/lib/rate-limit";
+import { usesSpring } from "@/lib/backend/modules";
+import { springFile } from "@/lib/documents/spring-file";
 
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
@@ -10,8 +12,13 @@ const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 export async function GET(request: Request) {
   const user = await authorize(["MANAGER", "ADMIN", "FINANCE"], request);
   if (user instanceof Response) return user;
+  const mois = new URL(request.url).searchParams.get("mois");
+  if (usesSpring("documents")) {
+    if (!mois?.match(/^(\d{4})-(0[1-9]|1[0-2])$/)) return new Response("Paramètre mois=AAAA-MM attendu", { status: 400 });
+    return springFile(`/api/documents/monthly?month=${mois}`);
+  }
   if (await limited("monthlyExport", user.id)) return tooManyRequests();
-  const m = new URL(request.url).searchParams.get("mois")?.match(/^(\d{4})-(0[1-9]|1[0-2])$/);
+  const m = mois?.match(/^(\d{4})-(0[1-9]|1[0-2])$/);
   if (!m) return new Response("Paramètre mois=AAAA-MM attendu", { status: 400 });
   const year = Number(m[1]);
   const month1 = Number(m[2]);

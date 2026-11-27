@@ -2,7 +2,7 @@
 
 | Fiche | |
 |---|---|
-| Statut | Accepté sur la branche `feat/spring-modulith` — mis en œuvre partiellement (sous réserve d'ADR-0009) |
+| Statut | Accepté sur la branche `feat/spring-modulith` — mis en œuvre en E7 (sous réserve d'ADR-0009) : Purgeable dans 7 modules, purge gdpr en fh_retention, lancée par une commande d'exploitation (backend/README.md) |
 | Date | 2026-11-10 (blueprint Spring Modulith) · consignée le 2026-11-11 |
 | Décideurs | À valider avec ADR-0009 (sponsor, DSI, responsable de l'équipe) |
 | Exigences et contraintes liées | ENF-CONF-01, ENF-CONF-02 ; ADR-0004 |

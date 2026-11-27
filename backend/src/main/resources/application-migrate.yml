@@ -1,0 +1,8 @@
+# Profil de migration : rôle propriétaire du schéma, puis arrêt (--spring.main.web-application-type=none).
+# Base existante (historique Prisma) : référence posée à la version 11, seules les migrations > 11 s'exécutent.
+spring:
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 11
+    baseline-description: Historique Prisma (prisma/migrations)

@@ -8,8 +8,14 @@ useDefault = true
 [allowlist]
 description = "Faux positifs confirmés"
 paths = [
-  # Client Prisma généré (hors dépôt, mais présent dans l'arbre de travail local).
-  '''src/generated/''',
   # Lockfile npm : empreintes d'intégrité (sha512), pas des secrets.
   '''package-lock\.json''',
+  # Cas golden du code d'authenticité (ligne 2, "secret") : clé HMAC synthétique des tests, absente de tout .env
+  # et de tout code applicatif. Vérifié lors de l'audit E8 (E8-SEC-11) le 27 novembre 2026, accepté par le
+  # propriétaire du dépôt.
+  '''(^|/)backend/src/test/resources/golden/seal-cases\.json$''',
+  # Configuration des tests Spring (ligne 11, freelancehub.auth-code.secret) : secret factice des tests, absent de
+  # tout .env et de tout code applicatif. Vérifié lors de l'audit E8 (E8-SEC-11) le 27 novembre 2026, accepté par
+  # le propriétaire du dépôt.
+  '''(^|/)backend/src/test/resources/application\.yml$''',
 ]

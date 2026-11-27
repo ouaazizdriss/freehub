@@ -2,6 +2,8 @@ import { db } from "@/lib/db";
 import { authorize, fileName } from "@/lib/documents/http";
 import { getFile } from "@/lib/storage";
 import { limited, tooManyRequests } from "@/lib/rate-limit";
+import { backendFile, BackendError } from "@/lib/backend/client";
+import { usesSpring } from "@/lib/backend/modules";
 
 /**
  * Export des données personnelles d'un freelance (droit d'accès / portabilité, RGPD art. 15 et 20).
@@ -13,8 +15,23 @@ import { limited, tooManyRequests } from "@/lib/rate-limit";
 export async function GET(request: Request) {
   const user = await authorize(["FREELANCE", "ADMIN"], request);
   if (user instanceof Response) return user;
-  if (await limited("rgpdExport", user.id)) return tooManyRequests();
   const requested = new URL(request.url).searchParams.get("freelance");
+  // Module gdpr basculé (E7) : Spring applique la limite « rgpdExport », le périmètre (?freelance= ignoré pour un
+  // freelance), compose l'export et écrit la ligne RGPD_EXPORT ; mêmes statuts qu'ici (404, 429).
+  if (usesSpring("gdpr")) {
+    const query = requested === null ? "" : `?freelancerId=${encodeURIComponent(requested)}`;
+    try {
+      return await backendFile(`/api/gdpr/export${query}`);
+    } catch (e) {
+      if (!(e instanceof BackendError)) throw e;
+      if (e.status === 404) return new Response("Freelance introuvable", { status: 404 });
+      if (e.status === 429) return tooManyRequests();
+      if (e.status === 401) return new Response("Authentification requise", { status: 401 });
+      if (e.status === 403) return new Response("Accès refusé", { status: 403 });
+      throw e;
+    }
+  }
+  if (await limited("rgpdExport", user.id)) return tooManyRequests();
   const where = user.role === "FREELANCE" ? { userId: user.id } : { id: requested ?? "" };
 
   const data = await db.freelancer.findFirst({

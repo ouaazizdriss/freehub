@@ -4,6 +4,9 @@ import { db } from "@/lib/db";
 import { attentionPoints } from "@/lib/domain/attention";
 import { BUSINESS_TIME_ZONE, formatDateTime, shiftMonth, todayIso } from "@/lib/domain/calendar";
 import type { Prisma, Role, TimesheetStatus } from "@/generated/prisma/client";
+import { backend, orNull } from "@/lib/backend/client";
+import { usesSpring } from "@/lib/backend/modules";
+import { fromSpringRow, type SpringRow } from "./cra";
 import { assignmentsForMonth, CONSUMING_STATUSES, DAY_SELECT, holidaysFor, monthBounds, toEditableDay } from "./cra-editor";
 
 /** Rôles qui voient la file ; seuls MANAGER (son périmètre) et ADMIN peuvent décider. */
@@ -30,6 +33,8 @@ export const QUEUE_FILTERS = {
 export type QueueFilter = keyof typeof QUEUE_FILTERS;
 
 export async function queueCounts(user: CurrentUser) {
+  if (usesSpring("timesheet"))
+    return (await backend<Record<QueueFilter, number>>("/api/timesheets/queue/counts")).data satisfies Record<QueueFilter, number>;
   const rows = await db.timesheet.groupBy({ by: ["status"], where: timesheetScope(user), _count: true });
   const count = (s: TimesheetStatus) => rows.find((r) => r.status === s)?._count ?? 0;
   return {
@@ -44,6 +49,23 @@ export async function queueCounts(user: CurrentUser) {
 export const QUEUE_LIMIT = 200;
 
 export async function listQueue(user: CurrentUser, filter: QueueFilter) {
+  if (usesSpring("timesheet")) {
+    const rows = (await backend<SpringRow[]>(`/api/timesheets/queue?filter=${filter}`)).data;
+    return rows.map((r) => {
+      const row = fromSpringRow(r);
+      return {
+        id: row.id,
+        month: row.month,
+        status: row.status,
+        submittedAt: row.submittedAt,
+        totalWorkHalfDays: row.totalWorkHalfDays,
+        totalOvertimeHours: row.totalOvertimeHours,
+        totalAmountCents: row.totalAmountCents,
+        freelancer: row.freelancer,
+        purchaseOrder: row.purchaseOrder,
+      };
+    });
+  }
   return db.timesheet.findMany({
     where: { ...timesheetScope(user), status: { in: [...QUEUE_FILTERS[filter].statuses] } },
     // File : plus ancien dépôt d'abord ; historique : plus récent d'abord.
@@ -66,7 +88,19 @@ export async function listQueue(user: CurrentUser, filter: QueueFilter) {
 export type QueueRow = Awaited<ReturnType<typeof listQueue>>[number];
 
 /** Détail d'un CRA pour la validation, dans le périmètre de l'utilisateur (null sinon). */
-export async function getValidationDetail(user: CurrentUser, id: string) {
+export async function getValidationDetail(user: CurrentUser, id: string): Promise<ValidationDetail | null> {
+  if (usesSpring("timesheet")) {
+    const detail = await orNull(
+      backend<Omit<ValidationDetailLocal, "history"> & { history: (Omit<ValidationDetailLocal["history"][number], "at"> & { at: string })[] }>(
+        `/api/timesheets/${encodeURIComponent(id)}/review`,
+      ).then((r) => r.data),
+    );
+    return detail ? { ...detail, history: detail.history.map((h) => ({ ...h, at: formatDateTime(h.at) })) } : null;
+  }
+  return getValidationDetailPrisma(user, id);
+}
+
+async function getValidationDetailPrisma(user: CurrentUser, id: string) {
   const ts = await db.timesheet.findFirst({
     where: { id, ...timesheetScope(user), status: { not: "DRAFT" } },
     select: {
@@ -170,4 +204,5 @@ function reasonOf(payload: unknown): string | null {
     : null;
 }
 
-export type ValidationDetail = NonNullable<Awaited<ReturnType<typeof getValidationDetail>>>;
+export type ValidationDetail = NonNullable<Awaited<ReturnType<typeof getValidationDetailPrisma>>>;
+type ValidationDetailLocal = ValidationDetail;

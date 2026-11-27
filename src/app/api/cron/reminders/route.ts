@@ -10,6 +10,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { clientIp } from "@/lib/rate-limit";
 import { securityEvent } from "@/lib/security-log";
 import { isCalendarDate } from "@/lib/validation";
+import { usesSpring } from "@/lib/backend/modules";
 
 /**
  * Relances automatiques (à appeler une fois par jour par un planificateur : cron, Azure Logic App…).
@@ -17,6 +18,8 @@ import { isCalendarDate } from "@/lib/validation";
  * J-3 avant l'échéance : rappel aux freelances dont un CRA attendu du mois de clôture n'est pas
  * soumis ; lendemain de l'échéance : avis de retard. Une relance par (freelance, mois, type) :
  * elle est réservée en base (contrainte d'unicité) AVANT l'envoi.
+ * Module notification basculé (BACKEND_NOTIFICATION=spring, E6) : les relances sont planifiées par le backend Spring
+ * (un seul planificateur actif) ; la route garde son contrôle d'accès et répond sans rien envoyer.
  */
 function authorized(request: Request): boolean {
   const secret = process.env.CRON_SECRET;
@@ -31,6 +34,13 @@ export async function POST(request: Request) {
   if (!authorized(request)) {
     await securityEvent("CRON_UNAUTHORIZED", { ip: await clientIp() });
     return new Response("Non autorisé", { status: 401 });
+  }
+  if (usesSpring("notification")) {
+    return Response.json({
+      sent: 0,
+      handledBy: "backend",
+      reason: "Relances planifiées par le backend Spring (module notification)",
+    });
   }
 
   const url = new URL(request.url);

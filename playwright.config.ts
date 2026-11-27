@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { springEnv } from "./e2e/spring";
 
 /**
  * Tests de bout en bout (Lot 6).
@@ -36,7 +37,8 @@ export default defineConfig({
         // Page sans accès base : le serveur est prêt avant que globalSetup ne migre et ne remplisse la base.
         url: `${baseURL}/verify`,
         reuseExistingServer: false,
-        env: { DATABASE_URL: process.env.E2E_DATABASE_URL ?? "", AUTH_DEV_LOGIN: "true" },
+        // E2E_SPRING=1 : mêmes tests, modules aiguillés vers le backend Spring (parité, plan 2.6).
+        env: { DATABASE_URL: process.env.E2E_DATABASE_URL ?? "", AUTH_DEV_LOGIN: "true", ...springEnv() },
         timeout: 120_000,
       },
 });

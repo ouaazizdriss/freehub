@@ -1,0 +1,29 @@
+// Déploiement — poste de développement et e2e — généré par docs/architecture/c4/model.py
+digraph deploy {
+  graph [rankdir=TB, fontname="DejaVu Sans", fontsize=11, nodesep=0.4, ranksep=0.7, pad=0.3, compound=true];
+  node [fontname="DejaVu Sans"]; edge [fontname="DejaVu Sans", color="#707070", fontcolor="#3E4C59", arrowsize=0.7];
+  subgraph cluster_d1 {
+    label=<<B>Poste de développement</B><BR/><FONT POINT-SIZE="8">[Nœud : Linux, Docker]</FONT>>; style="rounded"; color="#5F6B7A"; fontcolor="#1F2933"; fontsize=10; labeljust=l;
+    subgraph cluster_d2 {
+      label=<<B>Docker</B><BR/><FONT POINT-SIZE="8">[Nœud : docker compose]</FONT>>; style="rounded"; color="#5F6B7A"; fontcolor="#1F2933"; fontsize=10; labeljust=l;
+      d_db [label=<<FONT COLOR="white"><B>Base de données</B><BR/><FONT POINT-SIZE="8">[Conteneur : base de données: PostgreSQL 16]</FONT><BR/><FONT POINT-SIZE="8">freelance-hub-db, 127.0.0.1:5433 ; bases freelancehub, _demo, _e2e</FONT></FONT>>, shape=cylinder, style="filled", fillcolor="#438DD5", color="#3C7FC0", margin="0.15,0.08"];
+    }
+    subgraph cluster_d3 {
+      label=<<B>Node.js 24</B><BR/><FONT POINT-SIZE="8">[Nœud : next dev]</FONT>>; style="rounded"; color="#5F6B7A"; fontcolor="#1F2933"; fontsize=10; labeljust=l;
+      d_web [label=<<FONT COLOR="white"><B>Application web</B><BR/><FONT POINT-SIZE="8">[Conteneur: Node.js 24, Next.js 16, Auth.js v5]</FONT><BR/><FONT POINT-SIZE="8">port 3000 (3300 en e2e) ; connexion de démo</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#438DD5", color="#3C7FC0", margin="0.15,0.08"];
+    }
+    subgraph cluster_d4 {
+      label=<<B>JDK 21</B><BR/><FONT POINT-SIZE="8">[Nœud : mvn spring-boot:run / java -jar]</FONT>>; style="rounded"; color="#5F6B7A"; fontcolor="#1F2933"; fontsize=10; labeljust=l;
+      d_api [label=<<FONT COLOR="white"><B>API métier</B><BR/><FONT POINT-SIZE="8">[Conteneur: Java 21 (cible 25), Spring Boot 4.1, Spring Modulith 2.1]</FONT><BR/><FONT POINT-SIZE="8">port 8080 (8181 en e2e) ; jeton local HS256</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#438DD5", color="#3C7FC0", margin="0.15,0.08"];
+    }
+    subgraph cluster_d5 {
+      label=<<B>Système de fichiers</B><BR/><FONT POINT-SIZE="8">[Nœud : STORAGE_DIR]</FONT>>; style="rounded"; color="#5F6B7A"; fontcolor="#1F2933"; fontsize=10; labeljust=l;
+      d_files [label=<<FONT COLOR="white"><B>Stockage de fichiers</B><BR/><FONT POINT-SIZE="8">[Conteneur : base de données: Système de fichiers (STORAGE_DIR) → S3 / Azure Blob]</FONT></FONT>>, shape=cylinder, style="filled", fillcolor="#438DD5", color="#3C7FC0", margin="0.15,0.08"];
+    }
+  }
+  d_web -> d_api [label=<<FONT POINT-SIZE="8">HTTP + jeton local</FONT>>];
+  d_web -> d_db [label=<<FONT POINT-SIZE="8">SQL</FONT>>];
+  d_api -> d_db [label=<<FONT POINT-SIZE="8">JDBC</FONT>>];
+  d_api -> d_files [label=<<FONT POINT-SIZE="8">fichiers</FONT>>];
+  d_web -> d_files [label=<<FONT POINT-SIZE="8">fichiers</FONT>>];
+}

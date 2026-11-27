@@ -5,33 +5,33 @@ digraph adr {
   edge  [fontname="DejaVu Sans", fontsize=7.5, color="#7b8794", fontcolor="#52606d", arrowsize=0.6];
 
   subgraph cluster_retro { label="Décisions rétroactives (stack Next.js)"; style="rounded,dashed"; color="#cbd2d9"; fontcolor="#52606d";
-    a1 [label="0001 Next.js App Router"]; a2 [label="0002 PostgreSQL + Prisma"]; a3 [label="0003 Entra ID / Auth.js JWT"];
-    a4 [label="0004 Verrous triggers + rôles"]; a5 [label="0005 Scellement HMAC"]; a6 [label="0006 PDF / Excel serveur"];
-    a7 [label="0007 Stockage de fichiers"]; a8 [label="0008 Limitation de débit en base"];
+    a1 [label="0001 Next.js App Router", color="#1e6b3a", fillcolor="#e3f4e8", style="rounded,filled"]; a2 [label="0002 PostgreSQL + Prisma", color="#1e6b3a", fillcolor="#e3f4e8", style="rounded,filled"]; a3 [label="0003 Entra ID / Auth.js JWT", color="#1e6b3a", fillcolor="#e3f4e8", style="rounded,filled"];
+    a4 [label="0004 Verrous triggers + rôles", color="#1e6b3a", fillcolor="#e3f4e8", style="rounded,filled"]; a5 [label="0005 Scellement HMAC", color="#1e6b3a", fillcolor="#e3f4e8", style="rounded,filled"]; a6 [label="0006 PDF / Excel serveur", color="#1e6b3a", fillcolor="#e3f4e8", style="rounded,filled"];
+    a7 [label="0007 Stockage de fichiers", color="#1e6b3a", fillcolor="#e3f4e8", style="rounded,filled"]; a8 [label="0008 Limitation de débit en base", color="#1e6b3a", fillcolor="#e3f4e8", style="rounded,filled"];
   }
-  a9 [label="0009 Migrer vers\nSpring Boot 4 / Modulith", color="#8a5a00", fillcolor="#fdf1d8", style="rounded,filled,bold"];
+  a9 [label="0009 Migrer vers\nSpring Boot 4 / Modulith", color="#1e6b3a", fillcolor="#e3f4e8", style="rounded,filled,bold"];
   subgraph cluster_bp { label="Blueprint Spring Modulith (D1–D14)"; style="rounded,dashed"; color="#cbd2d9"; fontcolor="#52606d";
     node [color="#8a5a00", fillcolor="#fdf1d8"];
-    b10 [label="0010 Monolithe modulaire", color="#2f6f9f", fillcolor="#e1effa"];
-    b11 [label="0011 Un seul module Maven", color="#2f6f9f", fillcolor="#e1effa"];
-    b12 [label="0012 Découpage interne léger"];
-    b13 [label="0013 Appels / événements"];
-    b14 [label="0014 Registre JDBC", color="#2f6f9f", fillcolor="#e1effa"];
-    b15 [label="0015 JPA + JdbcClient"];
-    b16 [label="0016 Schéma et IDs conservés", color="#2f6f9f", fillcolor="#e1effa"];
-    b17 [label="0017 Flyway unique", color="#2f6f9f", fillcolor="#e1effa"];
-    b18 [label="0018 Reporting lecture seule"];
-    b19 [label="0019 Endpoints par module"];
-    b20 [label="0020 Autorisation API modules"];
-    b21 [label="0021 Contrat d'API généré"];
-    b22 [label="0022 Records, sans Lombok", color="#2f6f9f", fillcolor="#e1effa"];
-    b23 [label="0023 Contrat Purgeable", color="#2f6f9f", fillcolor="#e1effa"];
+    b10 [label="0010 Monolithe modulaire", color="#1e6b3a", fillcolor="#e3f4e8", style="rounded,filled"];
+    b11 [label="0011 Un seul module Maven", color="#1e6b3a", fillcolor="#e3f4e8", style="rounded,filled"];
+    b12 [label="0012 Découpage interne léger", color="#1e6b3a", fillcolor="#e3f4e8", style="rounded,filled"];
+    b13 [label="0013 Appels / événements", color="#2f6f9f", fillcolor="#e1effa", style="rounded,filled"];
+    b14 [label="0014 Registre JDBC", color="#2f6f9f", fillcolor="#e1effa", style="rounded,filled"];
+    b15 [label="0015 JPA + JdbcClient", color="#7b8794", fillcolor="#f0f2f5", style="rounded,filled,dashed"];
+    b16 [label="0016 Schéma et IDs conservés", color="#1e6b3a", fillcolor="#e3f4e8", style="rounded,filled"];
+    b17 [label="0017 Flyway unique", color="#1e6b3a", fillcolor="#e3f4e8", style="rounded,filled"];
+    b18 [label="0018 Reporting lecture seule", color="#2f6f9f", fillcolor="#e1effa", style="rounded,filled"];
+    b19 [label="0019 Endpoints par module", color="#1e6b3a", fillcolor="#e3f4e8", style="rounded,filled"];
+    b20 [label="0020 Autorisation API modules", color="#2f6f9f", fillcolor="#e1effa", style="rounded,filled"];
+    b21 [label="0021 Contrat d'API généré", color="#8a5a00", fillcolor="#fdf1d8", style="rounded,filled"];
+    b22 [label="0022 Records, sans Lombok", color="#1e6b3a", fillcolor="#e3f4e8", style="rounded,filled"];
+    b23 [label="0023 Contrat Purgeable", color="#2f6f9f", fillcolor="#e1effa", style="rounded,filled"];
   }
-  a25 [label="0025 Coexistence :\njeton Entra transmis", color="#8a5a00", fillcolor="#fdf1d8", style="rounded,filled"];
-  a24 [label="0024 identity sans écoute\nde referential", color="#1e6b3a", fillcolor="#e3f4e8", style="rounded,filled,bold"];
+  a25 [label="0025 Coexistence :\njeton Entra transmis", color="#1e6b3a", fillcolor="#e3f4e8", style="rounded,filled"];
+  a24 [label="0024 identity sans écoute\nde referential", color="#1e6b3a", fillcolor="#e3f4e8", style="rounded,filled"];
 
-  a1 -> a9 [label="remplacerait\nle backend", style=dashed, color="#9b1c1c", fontcolor="#9b1c1c"];
-  a3 -> a9 [label="remplacerait", style=dashed, color="#9b1c1c", fontcolor="#9b1c1c"];
+  a1 -> a9 [label="remplace\nle backend", style=dashed, color="#9b1c1c", fontcolor="#9b1c1c"];
+  a3 -> a9 [label="remplace (coexistence)", style=dashed, color="#9b1c1c", fontcolor="#9b1c1c"];
   a2 -> a4; a5 -> a4 [label="s'appuie sur"]; a5 -> a6 [label="code imprimé"];
   a9 -> b10; b10 -> b11; b10 -> b12; b10 -> b13; b13 -> b14; b12 -> b15;
   a2 -> b16 [label="repris"]; a2 -> b17 [label="repris"]; b16 -> b17;
@@ -40,10 +40,18 @@ digraph adr {
   a5 -> a9 [label="contrainte :\ncodes émis", style=dotted]; a8 -> a9 [style=invis]; a7 -> a9 [style=invis]; a6 -> a9 [style=invis];
 
   subgraph cluster_leg { label="Légende"; style="rounded"; color="#e4e7eb"; fontcolor="#52606d";
-    l1 [label="Accepté", color="#1e6b3a", fillcolor="#e3f4e8"]; l2 [label="Proposé", color="#8a5a00", fillcolor="#fdf1d8"];
+    l1 [label="Accepté", color="#1e6b3a", fillcolor="#e3f4e8"]; l2 [label="Proposé", color="#8a5a00", fillcolor="#fdf1d8"]; l4 [label="Remplacé", color="#7b8794", fillcolor="#f0f2f5", style="rounded,filled,dashed"];
     l3 [label="Accepté sur la branche,\npartiel", color="#2f6f9f", fillcolor="#e1effa"];
     l1 -> l2 -> l3 [style=invis];
   }
   a3 -> a25 [color="#9b1c1c", style=dashed, label="modifie"];
   a9 -> a25;
+  subgraph cluster_build { label="Décisions de construction (E1–E5)"; style="rounded,dashed"; color="#cbd2d9"; fontcolor="#52606d";
+    c26 [label="0026 JdbcClient\nsans JPA", color="#1e6b3a", fillcolor="#e3f4e8", style="rounded,filled"];
+    c27 [label="0027 Audit générique\n(Auditable)", color="#1e6b3a", fillcolor="#e3f4e8", style="rounded,filled"];
+    c28 [label="0028 UTC (JVM\net sessions SQL)", color="#1e6b3a", fillcolor="#e3f4e8", style="rounded,filled"];
+    c29 [label="0029 PDFBox, POI,\nZXing", color="#1e6b3a", fillcolor="#e3f4e8", style="rounded,filled"];
+  }
+  b15 -> c26 [color="#7b8794", style=dashed, label="remplacé par"];
+  b16 -> c26; b13 -> c27; b16 -> c28; a6 -> c29 [style=dashed, label="équivalent Java"];
 }

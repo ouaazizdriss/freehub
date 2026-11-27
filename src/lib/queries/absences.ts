@@ -5,6 +5,9 @@ import { missionCapacity, type AbsenceKind, type Range } from "@/lib/domain/abse
 import { daysInMonth, isoDate, type IsoDate } from "@/lib/domain/calendar";
 import { fromIso, holidaysFor, toIso } from "./cra-editor";
 import { missionScope } from "./referential";
+import { backend } from "@/lib/backend/client";
+import { usesSpring } from "@/lib/backend/modules";
+import type { MissionCapacity } from "@/lib/domain/absences";
 
 export type AbsenceRow = { id: string; kind: AbsenceKind; start: IsoDate; end: IsoDate; comment: string | null };
 
@@ -17,7 +20,8 @@ const toRow = (a: { id: string; kind: AbsenceKind; startDate: Date; endDate: Dat
 });
 
 /** Absences du freelance connecté (les plus récentes d'abord). */
-export async function myAbsences(user: CurrentUser) {
+export async function myAbsences(user: CurrentUser): Promise<AbsenceRow[]> {
+  if (usesSpring("absence")) return (await backend<AbsenceRow[]>("/api/absences")).data;
   const rows = await db.absence.findMany({
     where: { freelancer: { userId: user.id } },
     orderBy: { startDate: "desc" },
@@ -33,7 +37,16 @@ export async function myAbsences(user: CurrentUser) {
  * Un manager ne voit des absences que la partie qui tombe pendant le rattachement du freelance
  * à l'une de ses missions (pas d'arrêt maladie d'une autre mission), et jamais les commentaires.
  */
-export async function absenceBoard(user: CurrentUser, year: number, month1: number) {
+export type AbsenceBoard = {
+  rows: { id: string; name: string; missions: string; absences: AbsenceRow[] }[];
+  capacity: MissionCapacity[];
+};
+
+export async function absenceBoard(user: CurrentUser, year: number, month1: number): Promise<AbsenceBoard> {
+  if (usesSpring("absence")) {
+    const month = `${year}-${String(month1).padStart(2, "0")}`;
+    return (await backend<AbsenceBoard>(`/api/absences/board?month=${month}`)).data;
+  }
   const firstIso = isoDate(year, month1, 1);
   const lastIso = isoDate(year, month1, daysInMonth(year, month1));
   const first = fromIso(firstIso);

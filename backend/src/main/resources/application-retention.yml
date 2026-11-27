@@ -1,0 +1,22 @@
+# Profil retention (E7) : commande d'exploitation de la purge RGPD, sans serveur web, puis arrêt du processus.
+#   java -jar backend.jar --spring.profiles.active=retention            # simulation (comptes seulement)
+#   java -jar backend.jar --spring.profiles.active=retention --apply    # exécution
+# Connexion : RETENTION_DATABASE_USER / RETENTION_DATABASE_PASSWORD (rôle fh_retention, prisma/roles.sql), base
+# DATABASE_URL (ou RETENTION_DATABASE_URL). La source de l'application reçoit les mêmes identifiants : le processus
+# n'ouvre aucune connexion avec le rôle applicatif, et rien d'autre que la purge ne s'exécute.
+spring:
+  main:
+    web-application-type: none
+    banner-mode: "off"
+  datasource:
+    username: ${RETENTION_DATABASE_USER:}
+    password: ${RETENTION_DATABASE_PASSWORD:}
+  modulith:
+    events:
+      # Aucun traitement d'événements en attente par la commande (c'est le rôle de l'application).
+      republish-outstanding-events-on-restart: false
+freelancehub:
+  notification:
+    enabled: false
+  retention:
+    enabled: true

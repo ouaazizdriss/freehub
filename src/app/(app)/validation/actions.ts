@@ -11,6 +11,8 @@ import { sendMail, timesheetRejectedMail, timesheetValidatedMail } from "@/lib/n
 import { getValidationDetail, timesheetScope, VALIDATION_DECIDERS } from "@/lib/queries/validation";
 import { onTimesheetValidated } from "@/lib/documents/lifecycle";
 import { Prisma } from "@/generated/prisma/client";
+import { backend, BackendError } from "@/lib/backend/client";
+import { springSendsMail, usesSpring } from "@/lib/backend/modules";
 
 export type DecisionResult = { ok: true } | { ok: false; error: "NOT_FOUND" | "CONFLICT" | "INVALID"; message?: string };
 
@@ -93,14 +95,49 @@ async function decide(
   });
 }
 
+type Notice = { to: string; name: string; year: number; month1: number; mission: string; decidedBy: string };
+
+const toDecided = (n: Notice): Decided => ({
+  to: n.to,
+  name: n.name,
+  month: formatMonth(n.year, n.month1),
+  mission: n.mission,
+  decidedBy: n.decidedBy,
+});
+
+/** Décision via le module timesheet de Spring (E4) : mêmes résultats que decide(). */
+async function decideWithSpring(
+  id: string,
+  version: number,
+  decision: { kind: "VALIDATE" } | { kind: "REJECT"; reason: string },
+): Promise<{ ok: true; mail: Decided } | Exclude<DecisionResult, { ok: true }>> {
+  try {
+    const { data } = await backend<{ notice: Notice }>(`/api/timesheets/${encodeURIComponent(id)}/decision`, {
+      method: "POST",
+      ifMatch: version,
+      json: decision,
+    });
+    return { ok: true, mail: toDecided(data.notice) };
+  } catch (e) {
+    if (!(e instanceof BackendError)) throw e;
+    if (e.status === 404) return { ok: false, error: "NOT_FOUND" };
+    if (e.status === 412 || e.status === 409) return { ok: false, error: "CONFLICT" };
+    if (e.status === 400) return { ok: false, error: "INVALID", message: e.detail };
+    throw e;
+  }
+}
+
 export async function validateTimesheet(input: z.input<typeof decisionSchema>): Promise<DecisionResult> {
   const user = await requireRole(VALIDATION_DECIDERS);
   const parsed = decisionSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "INVALID" };
-  const result = await decide(user, parsed.data.id, parsed.data.version, { kind: "VALIDATE" });
+  const result = usesSpring("timesheet")
+    ? await decideWithSpring(parsed.data.id, parsed.data.version, { kind: "VALIDATE" })
+    : await decide(user, parsed.data.id, parsed.data.version, { kind: "VALIDATE" });
   if (!result.ok) return result;
-  // Envoi après la réponse : un SMTP lent ne retarde ni ne fait échouer la décision.
-  after(() => sendMail(timesheetValidatedMail(result.mail)));
+  // Envoi après la réponse : un SMTP lent ne retarde ni ne fait échouer la décision. Décision prise par Spring avec le
+  // module notification basculé (E6) : Spring envoie l'e-mail après commit. Décision prise ici : toujours ici.
+  if (!springSendsMail("timesheet")) after(() => sendMail(timesheetValidatedMail(result.mail)));
   refresh();
   return { ok: true };
 }
@@ -116,9 +153,11 @@ export async function requestCorrection(input: z.input<typeof rejectSchema>): Pr
     };
   }
   const { id, version, reason } = parsed.data;
-  const result = await decide(user, id, version, { kind: "REJECT", reason });
+  const result = usesSpring("timesheet")
+    ? await decideWithSpring(id, version, { kind: "REJECT", reason })
+    : await decide(user, id, version, { kind: "REJECT", reason });
   if (!result.ok) return result;
-  after(() => sendMail(timesheetRejectedMail({ ...result.mail, reason })));
+  if (!springSendsMail("timesheet")) after(() => sendMail(timesheetRejectedMail({ ...result.mail, reason })));
   refresh();
   return { ok: true };
 }
@@ -133,6 +172,19 @@ const BULK_LIMIT = 300;
  */
 export async function validateAllClean(): Promise<{ validated: number; skipped: number; remaining: number }> {
   const user = await requireRole(VALIDATION_DECIDERS);
+  if (usesSpring("timesheet")) {
+    const { data } = await backend<{ validated: number; skipped: number; remaining: number; notices: Notice[] }>(
+      "/api/timesheets/validate-clean",
+      { method: "POST" },
+    );
+    if (!springSendsMail("timesheet")) {
+      after(async () => {
+        for (const n of data.notices) await sendMail(timesheetValidatedMail(toDecided(n)));
+      });
+    }
+    refresh();
+    return { validated: data.validated, skipped: data.skipped, remaining: data.remaining };
+  }
   const where = { ...timesheetScope(user), status: "SUBMITTED" as const };
   const queue = await db.timesheet.findMany({ where, orderBy: { submittedAt: "asc" }, take: BULK_LIMIT, select: { id: true } });
 

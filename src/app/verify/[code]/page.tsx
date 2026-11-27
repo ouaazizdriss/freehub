@@ -7,6 +7,68 @@ import { formatDays, formatEur } from "@/lib/domain/timesheet";
 import { AUTH_CODE_PATTERN } from "@/lib/documents/auth-code";
 import { verifyAuthCode } from "@/lib/documents/content";
 import { clientIp, limited } from "@/lib/rate-limit";
+import { backend, BackendError } from "@/lib/backend/client";
+import { usesSpring } from "@/lib/backend/modules";
+
+type VerifyView = {
+  kind: "current" | "superseded";
+  intact: boolean;
+  doc: {
+    status: string;
+    freelancerName: string;
+    missionName: string;
+    poNumber: string;
+    year: number;
+    month1: number;
+    totals: { workHalfDays: number; amountCents: number };
+    currency: string;
+    validatedAt: Date | null;
+  };
+};
+
+type SpringVerify = {
+  kind: "current" | "superseded";
+  intact: boolean;
+  status: string;
+  freelancerName: string;
+  missionName: string;
+  poNumber: string;
+  year: number;
+  month1: number;
+  workHalfDays: number;
+  amountCents: number;
+  currency: string;
+  validatedAt: string | null;
+};
+
+/**
+ * Module documents basculé (E5) : Spring applique la limite « verify » par IP (transmise par Next.js),
+ * valide le format et recalcule le code. "limited" : trop de vérifications depuis cette adresse.
+ */
+async function verifyWithSpring(code: string): Promise<VerifyView | null | "limited"> {
+  try {
+    const { data: r } = await backend<SpringVerify>(`/api/verify/${encodeURIComponent(code)}`, { anonymous: true });
+    return {
+      kind: r.kind,
+      intact: r.intact,
+      doc: {
+        status: r.status,
+        freelancerName: r.freelancerName,
+        missionName: r.missionName,
+        poNumber: r.poNumber,
+        year: r.year,
+        month1: r.month1,
+        totals: { workHalfDays: r.workHalfDays, amountCents: r.amountCents },
+        currency: r.currency,
+        validatedAt: r.validatedAt ? new Date(r.validatedAt) : null,
+      },
+    };
+  } catch (e) {
+    if (e instanceof BackendError && e.status === 404) return null;
+    if (e instanceof BackendError && e.status === 429) return "limited";
+    throw e;
+  }
+}
 
 export default function VerifyCodePage({ params }: { params: Promise<{ code: string }> }) {
   return (
@@ -18,13 +80,8 @@ export default function VerifyCodePage({ params }: { params: Promise<{ code: str
 
 async function Result({ params }: { params: Promise<{ code: string }> }) {
   await connection();
-  if (await limited("verify", await clientIp())) {
-    return (
-      <section role="status" className="rounded-card border border-line bg-surface p-6 text-[13.5px] text-ink-3 shadow-card">
-        Trop de vérifications depuis votre adresse : réessayez dans une minute.
-      </section>
-    );
-  }
+  const spring = usesSpring("documents");
+  if (!spring && (await limited("verify", await clientIp()))) return tooMany();
   const raw = (await params).code;
   let code: string;
   try {
@@ -32,7 +89,25 @@ async function Result({ params }: { params: Promise<{ code: string }> }) {
   } catch {
     code = raw.toUpperCase();
   }
-  const result = AUTH_CODE_PATTERN.test(code) ? await verifyAuthCode(code) : null;
+  const found: VerifyView | null | "limited" = spring
+    ? await verifyWithSpring(code)
+    : AUTH_CODE_PATTERN.test(code)
+      ? await verifyAuthCode(code)
+      : null;
+  if (found === "limited") return tooMany();
+  const result = found;
+  return render(code, result);
+}
+
+function tooMany() {
+  return (
+      <section role="status" className="rounded-card border border-line bg-surface p-6 text-[13.5px] text-ink-3 shadow-card">
+        Trop de vérifications depuis votre adresse : réessayez dans une minute.
+      </section>
+  );
+}
+
+function render(code: string, result: VerifyView | null) {
   const back = (
     <Link href="/verify" className="text-[13px] font-semibold text-purple underline">
       Vérifier une autre référence

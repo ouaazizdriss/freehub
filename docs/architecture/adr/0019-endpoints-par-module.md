@@ -2,7 +2,7 @@
 
 | Fiche | |
 |---|---|
-| Statut | Proposé — dépend d'ADR-0009 |
+| Statut | Accepté — mis en œuvre (/api/{module}, 7 modules) |
 | Date | 2026-11-10 (blueprint Spring Modulith) · consignée le 2026-11-11 |
 | Décideurs | À valider avec ADR-0009 (sponsor, DSI, responsable de l'équipe) |
 | Exigences et contraintes liées | ENF-MAINT-01 |

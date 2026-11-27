@@ -1,0 +1,43 @@
+// Composants de l'application web (Next.js) — généré par docs/architecture/c4/model.py, ne pas modifier à la main
+digraph c4 {
+  graph [rankdir=TB, fontname="DejaVu Sans", fontsize=11, nodesep=0.45, ranksep=0.9, pad=0.3, bgcolor="white", newrank=true];
+  node [fontname="DejaVu Sans"];
+  edge [fontname="DejaVu Sans", color="#707070", fontcolor="#3E4C59", arrowsize=0.7];
+  subgraph cluster_0 {
+    label=<<B>Application web [Next.js 16]</B>>; style="dashed,rounded"; color="#8A8A8A"; fontcolor="#3E4C59"; fontsize=10; labeljust=l;
+    w_pages [label=<<FONT COLOR="#0B2545"><B>Pages et mise en page</B><BR/><FONT POINT-SIZE="8">[Composant: React Server Components]</FONT><BR/><FONT POINT-SIZE="8.5">Écrans par rôle (CRA, validation,<BR/>référentiel, absences, pilotage,<BR/>vérification).</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#85BBF0", color="#78A8D8", penwidth=1.2, width=2.2, margin="0.18,0.10"];
+    w_actions [label=<<FONT COLOR="#0B2545"><B>Server Actions</B><BR/><FONT POINT-SIZE="8">[Composant: Next.js Server Actions]</FONT><BR/><FONT POINT-SIZE="8.5">16 mutations métier : autorisation<BR/>d&#x27;abord (requireRole), entrée validée<BR/>par Zod.</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#85BBF0", color="#78A8D8", penwidth=1.2, width=2.2, margin="0.18,0.10"];
+    w_routes [label=<<FONT COLOR="#0B2545"><B>Routes de fichiers et d&#x27;automatisation</B><BR/><FONT POINT-SIZE="8">[Composant: Route Handlers]</FONT><BR/><FONT POINT-SIZE="8.5">PDF, Excel, export mensuel, pièces,<BR/>signature, export RGPD, relances.</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#85BBF0", color="#78A8D8", penwidth=1.2, width=2.2, margin="0.18,0.10"];
+    w_auth [label=<<FONT COLOR="#0B2545"><B>Authentification et DAL</B><BR/><FONT POINT-SIZE="8">[Composant: Auth.js v5]</FONT><BR/><FONT POINT-SIZE="8.5">Auth.js (Entra ID, connexion de démo<BR/>locale), session JWT révocable,<BR/>getCurrentUser.</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#85BBF0", color="#78A8D8", penwidth=1.2, width=2.2, margin="0.18,0.10"];
+    w_switch [label=<<FONT COLOR="#0B2545"><B>Aiguillage et client backend</B><BR/><FONT POINT-SIZE="8">[Composant: fetch, jose]</FONT><BR/><FONT POINT-SIZE="8.5">usesSpring(module), jeton Bearer<BR/>(Entra ou local), appels REST, erreurs<BR/>RFC 9457.</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#85BBF0", color="#78A8D8", penwidth=1.2, width=2.2, margin="0.18,0.10"];
+    w_legacy [label=<<FONT COLOR="#0B2545"><B>Accès Prisma historique</B><BR/><FONT POINT-SIZE="8">[Composant: Prisma 7, pdfkit, exceljs]</FONT><BR/><FONT POINT-SIZE="8.5">Requêtes, règles de domaine et<BR/>génération de documents TypeScript,<BR/>actives quand le module n&#x27;est pas<BR/>basculé.</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#85BBF0", color="#78A8D8", penwidth=1.2, width=2.2, margin="0.18,0.10"];
+    w_notify [label=<<FONT COLOR="#0B2545"><B>Envoi d&#x27;e-mails</B><BR/><FONT POINT-SIZE="8">[Composant: Nodemailer]</FONT><BR/><FONT POINT-SIZE="8.5">Relances et notifications tant que<BR/>BACKEND_NOTIFICATION n&#x27;est pas «<BR/>spring ».</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#85BBF0", color="#78A8D8", penwidth=1.2, width=2.2, margin="0.18,0.10"];
+  }
+  browser [label=<<FONT COLOR="white"><B>Navigateur</B><BR/><FONT POINT-SIZE="8">[Conteneur: HTML, React 19]</FONT><BR/><FONT POINT-SIZE="8.5">Pages rendues par Next.js ; copie hors<BR/>ligne de la saisie (localStorage).</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#438DD5", color="#3C7FC0", penwidth=1.2, width=2.5, margin="0.18,0.10"];
+  api [label=<<FONT COLOR="white"><B>API métier</B><BR/><FONT POINT-SIZE="8">[Conteneur: Java 21 (cible 25), Spring Boot 4.1, Spring Modulith 2.1]</FONT><BR/><FONT POINT-SIZE="8.5">Monolithe modulaire : 13 modules<BR/>vérifiés. Serveur de ressources (jeton<BR/>Bearer), API REST JSON, erreurs RFC<BR/>9457, scellement, documents PDF/Excel,<BR/>journal d&#x27;audit.</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#438DD5", color="#3C7FC0", penwidth=1.2, width=2.5, margin="0.18,0.10"];
+  db [label=<<FONT COLOR="white"><B>Base de données</B><BR/><FONT POINT-SIZE="8">[Conteneur : base de données: PostgreSQL 16]</FONT><BR/><FONT POINT-SIZE="8.5">Schéma unique partagé : référentiel,<BR/>CRA, audit, limites de débit, registre<BR/>d&#x27;événements. Verrous des CRA par<BR/>triggers ; rôles fh_app, fh_rw,<BR/>fh_retention.</FONT></FONT>>, shape=cylinder, style="filled", fillcolor="#438DD5", color="#3C7FC0", penwidth=1.2, width=2.5, margin="0.18,0.10"];
+  entra [label=<<FONT COLOR="white"><B>Microsoft Entra ID</B><BR/><FONT POINT-SIZE="8">[Système externe: OpenID Connect, OAuth 2]</FONT><BR/><FONT POINT-SIZE="8.5">Annuaire de l&#x27;entreprise :<BR/>authentification OpenID Connect<BR/>(tenant unique), jetons d&#x27;accès de<BR/>l&#x27;API.</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#999999", color="#8A8A8A", penwidth=1.2, width=2.5, margin="0.18,0.10"];
+  smtp [label=<<FONT COLOR="white"><B>Relais SMTP</B><BR/><FONT POINT-SIZE="8">[Système externe: SMTP + TLS]</FONT><BR/><FONT POINT-SIZE="8.5">Envoi des e-mails (relances,<BR/>décisions, absences). Fournisseur à<BR/>choisir (Q-04).</FONT><BR/><FONT POINT-SIZE="7.5"><I>À décider</I></FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#999999", color="#8A8A8A", penwidth=1.2, width=2.5, margin="0.18,0.10"];
+  api -> entra [label=<<FONT POINT-SIZE="8.5">Clés publiques de signature des jetons</FONT><BR/><FONT POINT-SIZE="7.5">[HTTPS (JWKS)]</FONT>>, style=solid];
+  api -> db [label=<<FONT POINT-SIZE="8.5">Lit et écrit ; registre d&#x27;événements</FONT><BR/><FONT POINT-SIZE="7.5">[SQL via JDBC, rôle fh_app]</FONT>>, style=solid];
+  api -> smtp [label=<<FONT POINT-SIZE="8.5">E-mails après validation de la transaction (E6)</FONT><BR/><FONT POINT-SIZE="7.5">[SMTP]</FONT>>, style=dashed];
+  w_pages -> w_auth [label=<<FONT POINT-SIZE="8.5">Session et rôle</FONT>>, style=solid];
+  w_pages -> w_switch [label=<<FONT POINT-SIZE="8.5">Lectures (module basculé)</FONT>>, style=solid];
+  w_pages -> w_legacy [label=<<FONT POINT-SIZE="8.5">Lectures (module non basculé)</FONT>>, style=solid];
+  w_actions -> w_auth [label=<<FONT POINT-SIZE="8.5">requireRole() d&#x27;abord</FONT>>, style=solid];
+  w_actions -> w_switch [label=<<FONT POINT-SIZE="8.5">Mutations (module basculé)</FONT>>, style=solid];
+  w_actions -> w_legacy [label=<<FONT POINT-SIZE="8.5">Mutations (module non basculé)</FONT>>, style=solid];
+  w_actions -> w_notify [label=<<FONT POINT-SIZE="8.5">E-mails après la réponse</FONT>>, style=solid];
+  w_routes -> w_auth [label=<<FONT POINT-SIZE="8.5">authorize() : intersite, rôle</FONT>>, style=solid];
+  w_routes -> w_switch [label=<<FONT POINT-SIZE="8.5">Fichiers (module basculé)</FONT>>, style=solid];
+  w_routes -> w_legacy [label=<<FONT POINT-SIZE="8.5">Fichiers (module non basculé)</FONT>>, style=solid];
+  w_auth -> w_switch [label=<<FONT POINT-SIZE="8.5">Compte via /api/identity/me (identity basculé)</FONT>>, style=solid];
+  w_auth -> w_legacy [label=<<FONT POINT-SIZE="8.5">Compte via Prisma (identity non basculé)</FONT>>, style=solid];
+  browser -> w_pages [label=<<FONT POINT-SIZE="8.5">Navigation</FONT><BR/><FONT POINT-SIZE="7.5">[HTTPS]</FONT>>, style=solid];
+  browser -> w_actions [label=<<FONT POINT-SIZE="8.5">Formulaires</FONT><BR/><FONT POINT-SIZE="7.5">[POST]</FONT>>, style=solid];
+  browser -> w_routes [label=<<FONT POINT-SIZE="8.5">Téléchargements</FONT><BR/><FONT POINT-SIZE="7.5">[HTTPS]</FONT>>, style=solid];
+  w_switch -> api [label=<<FONT POINT-SIZE="8.5">REST, Bearer</FONT><BR/><FONT POINT-SIZE="7.5">[HTTPS]</FONT>>, style=solid];
+  w_legacy -> db [label=<<FONT POINT-SIZE="8.5">SQL</FONT><BR/><FONT POINT-SIZE="7.5">[Prisma]</FONT>>, style=solid];
+  w_auth -> entra [label=<<FONT POINT-SIZE="8.5">OIDC</FONT><BR/><FONT POINT-SIZE="7.5">[HTTPS]</FONT>>, style=solid];
+  w_notify -> smtp [label=<<FONT POINT-SIZE="8.5">E-mails</FONT><BR/><FONT POINT-SIZE="7.5">[SMTP]</FONT>>, style=solid];
+}

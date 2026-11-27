@@ -6,6 +6,9 @@ import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import type { Role } from "@/generated/prisma/enums";
 import { securityEvent } from "@/lib/security-log";
+import { backend, BackendError } from "@/lib/backend/client";
+import { usesSpring } from "@/lib/backend/modules";
+import { revokedLocally } from "./revocation";
 
 export type CurrentUser = { id: string; name: string; email: string; role: Role };
 
@@ -20,6 +23,24 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const session = await auth();
   const id = session?.user?.id;
   if (!id) return null;
+  const sv = (session as typeof session & { sv?: number }).sv;
+  if (usesSpring("identity")) {
+    // Module identity basculé (E1) : Spring relit le compte ; un compte désactivé ou une session révoquée → 401.
+    const at = (session as typeof session & { at?: number }).at;
+    if (typeof sv !== "number" || !withinMaxAge(at)) return null;
+    // Déconnexion que Spring n'a pas pu enregistrer (injoignable) : session refusée ici jusqu'à son expiration (ADR-0030).
+    if (revokedLocally(id, sv, at)) return null;
+    try {
+      const { data } = await backend<CurrentUser & { sessionVersion: number }>("/api/identity/me", {
+        actor: { id, sessionVersion: sv },
+      });
+      if (data.sessionVersion !== sv) return null;
+      return { id: data.id, name: data.name, email: data.email, role: data.role };
+    } catch (e) {
+      if (e instanceof BackendError && (e.status === 401 || e.status === 403)) return null;
+      throw e;
+    }
+  }
   const user = await db.user.findUnique({
     where: { id },
     select: { id: true, name: true, email: true, role: true, active: true, sessionVersion: true },

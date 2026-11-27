@@ -14,6 +14,7 @@ Méthode et gabarits : skill `architecture-docs` (`.claude/skills/architecture-d
 | 2.4 | [Contrats d'API](2.4-contrats-api.md) · [PDF](2.4-contrats-api.pdf) | Brouillon v0.1 |
 | 2.5 | [Catalogue des événements](2.5-catalogue-evenements.md) · [PDF](2.5-catalogue-evenements.pdf) | Brouillon v0.1 |
 | 2.6 | [Plan de migration Next.js → Spring Modulith](2.6-plan-migration.md) · [PDF](2.6-plan-migration.pdf) | Brouillon v0.1 |
+| 2.7 | [Modèle C4](2.7-modele-c4.md) · [PDF](2.7-modele-c4.pdf) | v1.0, à valider — généré par `python3 c4/model.py` (diagrammes, catalogues, `c4/workspace.dsl`) |
 
 Diagrammes : sources Graphviz dans `diagrams/` (`dot -Tpng -Gdpi=200 diagrams/<nom>.dot -o diagrams/<nom>.png`).
 

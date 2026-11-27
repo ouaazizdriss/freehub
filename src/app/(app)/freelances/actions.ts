@@ -8,6 +8,9 @@ import { db } from "@/lib/db";
 import { Prisma } from "@/generated/prisma/client";
 import { newKey, putFile, removeFile } from "@/lib/storage";
 import { REFERENTIAL_EDITORS } from "@/lib/queries/referential";
+import { backend } from "@/lib/backend/client";
+import { formStateFromBackend } from "@/lib/backend/forms";
+import { usesSpring } from "@/lib/backend/modules";
 
 /** État renvoyé aux formulaires (useActionState). */
 export type FormState = { ok: boolean; message: string; errors?: Record<string, string>; id?: string } | null;
@@ -71,6 +74,18 @@ export async function createFreelancer(_prev: FormState, data: FormData): Promis
   const parsed = freelancerSchema.safeParse(fields(data));
   if (!parsed.success) return fail(parsed.error);
   const { name, email, ...profile } = parsed.data;
+  if (usesSpring("referential")) {
+    try {
+      const { data: created } = await backend<{ id: string }>("/api/referential/freelancers", {
+        method: "POST",
+        json: { name, email, ...profile },
+      });
+      refresh();
+      return { ok: true, message: "Freelance créé. Ajoutez maintenant son contrat.", id: created.id };
+    } catch (e) {
+      return formStateFromBackend(e);
+    }
+  }
   try {
     const created = await db.user.create({
       data: { name, email, role: "FREELANCE", freelancer: { create: profile } },
@@ -94,6 +109,18 @@ export async function updateFreelancer(_prev: FormState, data: FormData): Promis
   if (!id.success) return { ok: false, message: "Freelance introuvable." };
   if (!parsed.success) return fail(parsed.error);
   const { name, email, ...profile } = parsed.data;
+  if (usesSpring("referential")) {
+    try {
+      await backend(`/api/referential/freelancers/${encodeURIComponent(id.data)}`, {
+        method: "PUT",
+        json: { name, email, ...profile },
+      });
+      refresh();
+      return { ok: true, message: "Fiche enregistrée." };
+    } catch (e) {
+      return formStateFromBackend(e, "Freelance introuvable.");
+    }
+  }
   try {
     await db.freelancer.update({ where: { id: id.data }, data: { ...profile, user: { update: { name, email } } } });
     await audit(user, "Freelancer", id.data, "UPDATE");
@@ -112,6 +139,18 @@ export async function setFreelancerActive(_prev: FormState, data: FormData): Pro
   const parsed = z.object({ id: z.string().min(1), active: z.enum(["true", "false"]) }).safeParse(fields(data));
   if (!parsed.success) return { ok: false, message: "Requête invalide." };
   const active = parsed.data.active === "true";
+  if (usesSpring("referential")) {
+    try {
+      await backend(`/api/referential/freelancers/${encodeURIComponent(parsed.data.id)}/active`, {
+        method: "PATCH",
+        json: { active },
+      });
+      refresh();
+      return { ok: true, message: active ? "Compte réactivé." : "Compte désactivé." };
+    } catch (e) {
+      return formStateFromBackend(e);
+    }
+  }
   try {
     await db.freelancer.update({
       where: { id: parsed.data.id },
@@ -144,6 +183,15 @@ export async function createMission(_prev: FormState, data: FormData): Promise<F
   const user = await requireRole(REFERENTIAL_EDITORS);
   const parsed = missionSchema.safeParse(fields(data));
   if (!parsed.success) return fail(parsed.error);
+  if (usesSpring("referential")) {
+    try {
+      await backend("/api/referential/missions", { method: "POST", json: parsed.data });
+      refresh();
+      return { ok: true, message: "Mission créée." };
+    } catch (e) {
+      return formStateFromBackend(e);
+    }
+  }
   const manager = await db.user.findFirst({
     where: { id: parsed.data.managerId, role: "MANAGER", active: true },
     select: { id: true },
@@ -181,6 +229,15 @@ export async function createPurchaseOrder(_prev: FormState, data: FormData): Pro
   const parsed = poSchema.safeParse(fields(data));
   if (!parsed.success) return fail(parsed.error);
   const p = parsed.data;
+  if (usesSpring("referential")) {
+    try {
+      await backend("/api/referential/purchase-orders", { method: "POST", json: p });
+      refresh();
+      return { ok: true, message: "Bon de commande créé." };
+    } catch (e) {
+      return formStateFromBackend(e, "Mission introuvable.");
+    }
+  }
   const mission = await db.mission.findUnique({ where: { id: p.missionId }, select: { startDate: true, endDate: true } });
   if (!mission) return { ok: false, message: "Mission introuvable." };
   if (p.startDate < mission.startDate.toISOString().slice(0, 10) || p.endDate > mission.endDate.toISOString().slice(0, 10)) {
@@ -232,6 +289,27 @@ export async function createContract(_prev: FormState, data: FormData): Promise<
   const parsed = contractSchema.safeParse(fields(data));
   if (!parsed.success) return fail(parsed.error);
   const c = parsed.data;
+  if (usesSpring("referential")) {
+    try {
+      await backend("/api/referential/contracts", {
+        method: "POST",
+        json: {
+          freelancerId: c.freelancerId,
+          missionId: c.missionId,
+          dailyRateCents: c.dailyRate,
+          overtimeRateCents: c.overtimeRate,
+          onCallRateCents: c.onCallRate,
+          currency: c.currency,
+          startDate: c.startDate,
+          endDate: c.endDate,
+        },
+      });
+      refresh();
+      return { ok: true, message: "Contrat créé." };
+    } catch (e) {
+      return formStateFromBackend(e, "Mission ou freelance introuvable.");
+    }
+  }
   const [mission, freelancer] = await Promise.all([
     db.mission.findUnique({
       where: { id: c.missionId },
@@ -293,6 +371,18 @@ export async function updateContract(_prev: FormState, data: FormData): Promise<
     .safeParse(fields(data));
   if (!parsed.success) return fail(parsed.error);
   const c = parsed.data;
+  if (usesSpring("referential")) {
+    try {
+      await backend(`/api/referential/contracts/${encodeURIComponent(c.id)}`, {
+        method: "PATCH",
+        json: { endDate: c.endDate, dailyRateCents: c.dailyRate, overtimeRateCents: c.overtimeRate, onCallRateCents: c.onCallRate },
+      });
+      refresh();
+      return { ok: true, message: "Contrat enregistré." };
+    } catch (e) {
+      return formStateFromBackend(e, "Contrat introuvable.");
+    }
+  }
   const contract = await db.contract.findUnique({
     where: { id: c.id },
     select: {
@@ -421,6 +511,20 @@ export async function uploadDocument(_prev: FormState, data: FormData): Promise<
     return { ok: false, message: "Choisissez un fichier.", errors: { file: "Fichier obligatoire" } };
   if (file.size > MAX_DOCUMENT_BYTES)
     return { ok: false, message: "Fichier trop lourd (4 Mo maximum).", errors: { file: "4 Mo maximum" } };
+  if (usesSpring("compliance")) {
+    const form = new FormData();
+    if (parsed.data.freelancerId) form.set("freelancerId", parsed.data.freelancerId);
+    form.set("kind", parsed.data.kind);
+    form.set("expiresAt", parsed.data.expiresAt ?? "");
+    form.set("file", file, file.name);
+    try {
+      await backend("/api/compliance/documents", { method: "POST", form });
+      refresh();
+      return { ok: true, message: "Pièce enregistrée." };
+    } catch (e) {
+      return formStateFromBackend(e, "Freelance introuvable.");
+    }
+  }
 
   const freelancer =
     user.role === "FREELANCE"

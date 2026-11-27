@@ -1,6 +1,8 @@
 import { authorize, documentFor, fileName, fileResponse, logDownload } from "@/lib/documents/http";
 import { timesheetWorkbook } from "@/lib/documents/xlsx";
 import { limited, tooManyRequests } from "@/lib/rate-limit";
+import { usesSpring } from "@/lib/backend/modules";
+import { springFile } from "@/lib/documents/spring-file";
 
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
@@ -8,8 +10,9 @@ const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await authorize(undefined, request);
   if (user instanceof Response) return user;
-  if (await limited("xlsx", user.id)) return tooManyRequests();
   const { id } = await params;
+  if (usesSpring("documents")) return springFile(`/api/documents/timesheets/${encodeURIComponent(id)}.xlsx`);
+  if (await limited("xlsx", user.id)) return tooManyRequests();
   const doc = await documentFor(user, id);
   if (!doc) return new Response("CRA introuvable", { status: 404 });
 

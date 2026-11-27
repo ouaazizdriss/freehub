@@ -56,3 +56,7 @@ next-env.d.ts
 /security/zap/reports
 /security/.cache
 /security/zap/zap.yaml
+
+# Backend Spring
+backend/target/
+backend/storage/

@@ -6,6 +6,8 @@ import type { EditableDay, Half, Period } from "@/lib/domain/cra-editor";
 import { absenceWorkingDays } from "@/lib/domain/absences";
 import type { Rates } from "@/lib/domain/timesheet";
 import type { Prisma, TimesheetStatus } from "@/generated/prisma/client";
+import { backend, orNull } from "@/lib/backend/client";
+import { usesSpring } from "@/lib/backend/modules";
 
 /** Date Postgres (@db.Date) → "YYYY-MM-DD". Prisma renvoie minuit UTC. */
 export const toIso = (d: Date): IsoDate => d.toISOString().slice(0, 10);
@@ -108,6 +110,15 @@ export async function assignmentsForMonth(freelancerId: string, year: number, mo
 export type Assignment = Awaited<ReturnType<typeof assignmentsForMonth>>[number];
 
 export async function holidaysFor(country: string, year: number, month1: number, tx: Prisma.TransactionClient = db) {
+  // Module calendar basculé (E2) : lecture par l'API Spring, sauf dans une transaction Prisma en cours.
+  if (usesSpring("calendar") && tx === db) {
+    const month = `${year}-${String(month1).padStart(2, "0")}`;
+    const { data } = await backend<{ date: IsoDate; label: string; tentative: boolean }[]>(
+      `/api/calendar/holidays?country=${encodeURIComponent(country)}&month=${month}`,
+      { anonymous: true },
+    );
+    return data;
+  }
   const { first, last } = monthBounds(year, month1);
   const rows = await tx.holiday.findMany({
     where: { country, date: { gte: fromIso(first), lte: fromIso(last) } },
@@ -170,13 +181,25 @@ async function navigationBounds(freelancerId: string, today: IsoDate) {
   return { min, max: maxContract && maxContract < current ? maxContract : current };
 }
 
-export type CraEditorData = NonNullable<Awaited<ReturnType<typeof loadCraEditor>>>;
+export type CraEditorData = NonNullable<Awaited<ReturnType<typeof loadCraEditorPrisma>>>;
 
 /**
  * Données de l'écran de saisie pour le freelance connecté.
  * Renvoie null si l'utilisateur n'a pas de fiche freelance.
  */
-export async function loadCraEditor(user: CurrentUser, year: number, month1: number, poId: string | undefined, today: IsoDate) {
+export async function loadCraEditor(
+  user: CurrentUser,
+  year: number,
+  month1: number,
+  poId: string | undefined,
+  today: IsoDate,
+): Promise<CraEditorData | null> {
+  // Module timesheet basculé (E4) : même forme de données, servie par Spring.
+  if (usesSpring("timesheet")) return loadCraEditorFromSpring(year, month1, poId);
+  return loadCraEditorPrisma(user, year, month1, poId, today);
+}
+
+async function loadCraEditorPrisma(user: CurrentUser, year: number, month1: number, poId: string | undefined, today: IsoDate) {
   const freelancer = await db.freelancer.findUnique({
     where: { userId: user.id },
     select: { id: true, signature: { select: { uploadedAt: true } } },
@@ -287,6 +310,33 @@ export async function loadCraEditor(user: CurrentUser, year: number, month1: num
       submittedAt: timesheet?.submittedAt ? formatDateTime(timesheet.submittedAt, "long") : null,
       validatedAt: timesheet?.validatedAt ? formatDateTime(timesheet.validatedAt, "long") : null,
       days: (timesheet?.days ?? []).map(toEditableDay),
+    },
+  };
+}
+
+type SpringEditor = Omit<CraEditorData, "editor"> & {
+  editor:
+    | (Omit<NonNullable<CraEditorData["editor"]>, "submittedAt" | "validatedAt"> & {
+        submittedAt: string | null;
+        validatedAt: string | null;
+      })
+    | null;
+};
+
+/** Écran de saisie servi par le module timesheet de Spring (E4) ; dates formatées ici (fuseau métier). */
+async function loadCraEditorFromSpring(year: number, month1: number, poId: string | undefined): Promise<CraEditorData | null> {
+  const month = `${year}-${String(month1).padStart(2, "0")}`;
+  const query = `month=${month}${poId ? `&poId=${encodeURIComponent(poId)}` : ""}`;
+  const data = await orNull(backend<SpringEditor>(`/api/timesheets/editor?${query}`).then((r) => r.data));
+  if (!data) return null;
+  if (!data.editor) return { ...data, editor: null };
+  const e = data.editor;
+  return {
+    ...data,
+    editor: {
+      ...e,
+      submittedAt: e.submittedAt ? formatDateTime(e.submittedAt, "long") : null,
+      validatedAt: e.validatedAt ? formatDateTime(e.validatedAt, "long") : null,
     },
   };
 }

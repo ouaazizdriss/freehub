@@ -1,0 +1,21 @@
+// Dynamique — connexion et appel authentifié (ADR-0025) — généré par docs/architecture/c4/model.py, ne pas modifier à la main
+digraph c4 {
+  graph [rankdir=TB, fontname="DejaVu Sans", fontsize=11, nodesep=0.45, ranksep=0.9, pad=0.3, bgcolor="white", newrank=true];
+  node [fontname="DejaVu Sans"];
+  edge [fontname="DejaVu Sans", color="#707070", fontcolor="#3E4C59", arrowsize=0.7];
+  freelance [label=<<FONT COLOR="white"><B>Freelance</B><BR/><FONT POINT-SIZE="9">[Personne]</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#08427B", color="#073B6F", penwidth=1.2, width=2.5, margin="0.18,0.10"];
+  browser [label=<<FONT COLOR="white"><B>Navigateur</B><BR/><FONT POINT-SIZE="9">[Conteneur]</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#438DD5", color="#3C7FC0", penwidth=1.2, width=2.5, margin="0.18,0.10"];
+  web [label=<<FONT COLOR="white"><B>Application web</B><BR/><FONT POINT-SIZE="9">[Conteneur]</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#438DD5", color="#3C7FC0", penwidth=1.2, width=2.5, margin="0.18,0.10"];
+  entra [label=<<FONT COLOR="white"><B>Microsoft Entra ID</B><BR/><FONT POINT-SIZE="9">[Système externe]</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#999999", color="#8A8A8A", penwidth=1.2, width=2.5, margin="0.18,0.10"];
+  api [label=<<FONT COLOR="white"><B>API métier</B><BR/><FONT POINT-SIZE="9">[Conteneur]</FONT></FONT>>, shape=box, style="rounded,filled", fillcolor="#438DD5", color="#3C7FC0", penwidth=1.2, width=2.5, margin="0.18,0.10"];
+  db [label=<<FONT COLOR="white"><B>Base de données</B><BR/><FONT POINT-SIZE="9">[Conteneur : base de données]</FONT></FONT>>, shape=cylinder, style="filled", fillcolor="#438DD5", color="#3C7FC0", penwidth=1.2, width=2.5, margin="0.18,0.10"];
+  freelance -> browser [label=<<FONT POINT-SIZE="11">1. Ouvre l&#x27;application</FONT>>];
+  browser -> web [label=<<FONT POINT-SIZE="11">2. /login → connexion Entra</FONT><BR/><FONT POINT-SIZE="9">[HTTPS]</FONT>>];
+  web -> entra [label=<<FONT POINT-SIZE="11">3. Autorisation OIDC (openid, offline_access, portée de l&#x27;API) ; jetons</FONT><BR/><FONT POINT-SIZE="9">[OpenID Connect]</FONT>>];
+  web -> db [label=<<FONT POINT-SIZE="11">4. Compte lié par oid (tenant unique) ; version de session</FONT><BR/><FONT POINT-SIZE="9">[SQL]</FONT>>];
+  web -> browser [label=<<FONT POINT-SIZE="11">5. Cookie de session chiffré (jeton d&#x27;accès jamais exposé)</FONT><BR/><FONT POINT-SIZE="9">[Set-Cookie HttpOnly]</FONT>>];
+  browser -> web [label=<<FONT POINT-SIZE="11">6. Requête suivante</FONT><BR/><FONT POINT-SIZE="9">[HTTPS]</FONT>>];
+  web -> api [label=<<FONT POINT-SIZE="11">7. Appel REST avec le jeton d&#x27;accès de l&#x27;utilisateur (renouvelé si expiré)</FONT><BR/><FONT POINT-SIZE="9">[HTTPS, Bearer]</FONT>>];
+  api -> entra [label=<<FONT POINT-SIZE="11">8. Clés de signature (en cache)</FONT><BR/><FONT POINT-SIZE="9">[JWKS]</FONT>>];
+  api -> db [label=<<FONT POINT-SIZE="11">9. Compte relu : actif, rôle, fiche freelance</FONT><BR/><FONT POINT-SIZE="9">[JDBC]</FONT>>];
+}

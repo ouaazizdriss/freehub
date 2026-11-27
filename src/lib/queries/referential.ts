@@ -13,6 +13,8 @@ import {
 import { closingPeriod, daysInMonth, formatMonth, isoDate, type IsoDate } from "@/lib/domain/calendar";
 import type { Prisma, Role } from "@/generated/prisma/client";
 import { CONSUMING_STATUSES, fromIso, toIso } from "./cra-editor";
+import { backend, orNull } from "@/lib/backend/client";
+import { usesSpring } from "@/lib/backend/modules";
 
 /** Profils du référentiel : ADMIN (Achats) modifie, MANAGER consulte son périmètre. */
 export const REFERENTIAL_VIEWERS: readonly Role[] = ["MANAGER", "ADMIN"];
@@ -70,6 +72,7 @@ export type FreelancerRow = {
 
 /** Portefeuille : un freelance par ligne, avec son contrat de référence (en cours, sinon le plus récent). */
 export async function listFreelancers(user: CurrentUser, today: IsoDate): Promise<FreelancerRow[]> {
+  if (usesSpring("referential")) return (await backend<FreelancerRow[]>("/api/referential/freelancers")).data;
   const freelancers = await db.freelancer.findMany({
     where: freelancerScope(user),
     orderBy: { user: { name: "asc" } },
@@ -145,8 +148,28 @@ export async function listFreelancers(user: CurrentUser, today: IsoDate): Promis
   });
 }
 
+export type MissionWithOrders = {
+  id: string;
+  name: string;
+  country: string;
+  startDate: IsoDate;
+  endDate: IsoDate;
+  manager: { id: string; name: string };
+  purchaseOrders: {
+    id: string;
+    number: string;
+    budgetHalfDays: number;
+    currency: string;
+    startDate: IsoDate;
+    endDate: IsoDate;
+    consumedHalfDays: number;
+  }[];
+  _count: { contracts: number };
+};
+
 /** Missions du périmètre avec leurs bons de commande et la consommation de chacun. */
-export async function listMissions(user: CurrentUser) {
+export async function listMissions(user: CurrentUser): Promise<MissionWithOrders[]> {
+  if (usesSpring("referential")) return (await backend<MissionWithOrders[]>("/api/referential/missions")).data;
   const missions = await db.mission.findMany({
     where: missionScope(user),
     orderBy: [{ endDate: "desc" }, { name: "asc" }],
@@ -180,6 +203,17 @@ export async function listMissions(user: CurrentUser) {
 
 /** Fiche freelance (dans le périmètre). */
 export async function getFreelancer(user: CurrentUser, id: string) {
+  if (usesSpring("referential")) {
+    type Detail = Awaited<ReturnType<typeof getFreelancerLocal>>;
+    const detail = await orNull(backend<NonNullable<Detail>>(`/api/referential/freelancers/${encodeURIComponent(id)}`));
+    if (!detail) return null;
+    const f = detail.data;
+    return { ...f, documents: f.documents.map((d) => ({ ...d, uploadedAt: new Date(d.uploadedAt) })) };
+  }
+  return getFreelancerLocal(user, id);
+}
+
+async function getFreelancerLocal(user: CurrentUser, id: string) {
   const f = await db.freelancer.findFirst({
     where: { id, ...freelancerScope(user) },
     select: {
@@ -233,7 +267,8 @@ export async function getFreelancer(user: CurrentUser, id: string) {
   };
 }
 
-export async function listManagers() {
+export async function listManagers(): Promise<{ id: string; name: string }[]> {
+  if (usesSpring("referential")) return (await backend<{ id: string; name: string }[]>("/api/referential/managers")).data;
   return db.user.findMany({
     where: { role: "MANAGER", active: true },
     orderBy: { name: "asc" },
@@ -241,7 +276,13 @@ export async function listManagers() {
   });
 }
 
-export async function listMissionOptions() {
+export async function listMissionOptions(): Promise<{ id: string; name: string; startDate: Date; endDate: Date }[]> {
+  if (usesSpring("referential")) {
+    const { data } = await backend<{ id: string; name: string; startDate: IsoDate; endDate: IsoDate }[]>(
+      "/api/referential/mission-options",
+    );
+    return data.map((m) => ({ ...m, startDate: fromIso(m.startDate), endDate: fromIso(m.endDate) }));
+  }
   return db.mission.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, startDate: true, endDate: true } });
 }
 
@@ -312,8 +353,19 @@ export async function expectedTimesheets(scope: Prisma.MissionWhereInput, year: 
   return { expected: expected.size, validated, toValidate, missing, billedHalfDays };
 }
 
-/** Données du pilotage pour la période de clôture en cours, dans le périmètre de l'utilisateur. */
-export async function dashboard(user: CurrentUser, today: IsoDate) {
+export type Dashboard = Awaited<ReturnType<typeof dashboardLocal>>;
+
+/**
+ * Données du pilotage pour la période de clôture en cours, dans le périmètre de l'utilisateur. Module reporting
+ * basculé (E7) : Spring calcule le même objet (alertes comprises) dans ses vues, avec sa propre date du jour (même
+ * fuseau métier).
+ */
+export async function dashboard(user: CurrentUser, today: IsoDate): Promise<Dashboard> {
+  if (usesSpring("reporting")) return (await backend<Dashboard>("/api/reporting/dashboard")).data;
+  return dashboardLocal(user, today);
+}
+
+async function dashboardLocal(user: CurrentUser, today: IsoDate) {
   const period = closingPeriod(today);
   // Période précédente : son échéance (le 5 de ce mois) peut être passée avec des CRA manquants.
   const previous = closingPeriod(isoDate(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 1));

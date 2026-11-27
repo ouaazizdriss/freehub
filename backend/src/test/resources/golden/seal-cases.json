@@ -1,0 +1,615 @@
+{
+  "secret": "golden-secret-0123456789-abcdefghijklmnop",
+  "generatedBy": "src/__tests__/golden-seal-export.test.ts",
+  "cases": [
+    {
+      "name": "submitted-basic",
+      "doc": {
+        "id": "cm3abcdefghijklmnop0001",
+        "status": "SUBMITTED",
+        "year": 2026,
+        "month1": 10,
+        "freelancerName": "Driss Ouaaziz",
+        "company": "DO Conseil SARL",
+        "missionName": "Refonte SI Achats",
+        "poNumber": "PO-2026-0042",
+        "managerName": "Claire Martin",
+        "currency": "EUR",
+        "signatureHash": "3f2a",
+        "validatedByName": null,
+        "rates": {
+          "dailyRateCents": 65000,
+          "overtimeHourlyRateCents": 9000,
+          "onCallRateCents": 15000
+        },
+        "totals": {
+          "workHalfDays": 41,
+          "absenceHalfDays": 1,
+          "overtimeHours": 3,
+          "onCall": 2,
+          "amountCents": 1389500
+        },
+        "days": [
+          {
+            "date": "2026-10-01",
+            "workHalfDays": 2,
+            "absenceHalfDays": 0,
+            "half": null,
+            "overtimeHours": 0,
+            "onCall": false,
+            "comment": "ignoré par l'empreinte",
+            "exceptionReason": null
+          },
+          {
+            "date": "2026-10-02",
+            "workHalfDays": 1,
+            "absenceHalfDays": 1,
+            "half": "AM",
+            "overtimeHours": 0,
+            "onCall": false,
+            "comment": "ignoré par l'empreinte",
+            "exceptionReason": null
+          },
+          {
+            "date": "2026-10-04",
+            "workHalfDays": 2,
+            "absenceHalfDays": 0,
+            "half": null,
+            "overtimeHours": 3,
+            "onCall": true,
+            "comment": "ignoré par l'empreinte",
+            "exceptionReason": "Mise en production"
+          }
+        ],
+        "validatedAt": null,
+        "signatureKey": "signatures/abc123.png"
+      },
+      "canonical": "{\"id\":\"cm3abcdefghijklmnop0001\",\"period\":[2026,10],\"freelancer\":\"Driss Ouaaziz\",\"company\":\"DO Conseil SARL\",\"mission\":\"Refonte SI Achats\",\"po\":\"PO-2026-0042\",\"currency\":\"EUR\",\"rates\":[65000,9000,15000],\"totals\":[41,1,3,2,1389500],\"days\":[[\"2026-10-01\",2,0,null,0,false,null],[\"2026-10-02\",1,1,\"AM\",0,false,null],[\"2026-10-04\",2,0,null,3,true,\"Mise en production\"]],\"signature\":[\"signatures/abc123.png\",\"3f2a\"],\"validated\":null}",
+      "contentHash": "aa50ea2df709d583ad3218054f946596e7cb154d628196cd89e50d39f4b79d4b",
+      "code": "CRA-1026-0042-2286B6WEB5"
+    },
+    {
+      "name": "validated",
+      "doc": {
+        "id": "cm3abcdefghijklmnop0001",
+        "status": "VALIDATED",
+        "year": 2026,
+        "month1": 10,
+        "freelancerName": "Driss Ouaaziz",
+        "company": "DO Conseil SARL",
+        "missionName": "Refonte SI Achats",
+        "poNumber": "PO-2026-0042",
+        "managerName": "Claire Martin",
+        "currency": "EUR",
+        "signatureHash": "3f2a",
+        "validatedByName": "Claire Martin",
+        "rates": {
+          "dailyRateCents": 65000,
+          "overtimeHourlyRateCents": 9000,
+          "onCallRateCents": 15000
+        },
+        "totals": {
+          "workHalfDays": 41,
+          "absenceHalfDays": 1,
+          "overtimeHours": 3,
+          "onCall": 2,
+          "amountCents": 1389500
+        },
+        "days": [
+          {
+            "date": "2026-10-01",
+            "workHalfDays": 2,
+            "absenceHalfDays": 0,
+            "half": null,
+            "overtimeHours": 0,
+            "onCall": false,
+            "comment": "ignoré par l'empreinte",
+            "exceptionReason": null
+          },
+          {
+            "date": "2026-10-02",
+            "workHalfDays": 1,
+            "absenceHalfDays": 1,
+            "half": "AM",
+            "overtimeHours": 0,
+            "onCall": false,
+            "comment": "ignoré par l'empreinte",
+            "exceptionReason": null
+          },
+          {
+            "date": "2026-10-04",
+            "workHalfDays": 2,
+            "absenceHalfDays": 0,
+            "half": null,
+            "overtimeHours": 3,
+            "onCall": true,
+            "comment": "ignoré par l'empreinte",
+            "exceptionReason": "Mise en production"
+          }
+        ],
+        "validatedAt": "2026-11-03T08:15:00.000Z",
+        "signatureKey": "signatures/abc123.png"
+      },
+      "canonical": "{\"id\":\"cm3abcdefghijklmnop0001\",\"period\":[2026,10],\"freelancer\":\"Driss Ouaaziz\",\"company\":\"DO Conseil SARL\",\"mission\":\"Refonte SI Achats\",\"po\":\"PO-2026-0042\",\"currency\":\"EUR\",\"rates\":[65000,9000,15000],\"totals\":[41,1,3,2,1389500],\"days\":[[\"2026-10-01\",2,0,null,0,false,null],[\"2026-10-02\",1,1,\"AM\",0,false,null],[\"2026-10-04\",2,0,null,3,true,\"Mise en production\"]],\"signature\":[\"signatures/abc123.png\",\"3f2a\"],\"validated\":[\"2026-11-03T08:15:00.000Z\",\"Claire Martin\"]}",
+      "contentHash": "287fe96cafa48dd274656c16ff3110d93495214cf524cf7dc4173d85cbc9b329",
+      "code": "CRA-1026-0042-J8W78S6ABB"
+    },
+    {
+      "name": "validated-null-date",
+      "doc": {
+        "id": "cm3abcdefghijklmnop0001",
+        "status": "VALIDATED",
+        "year": 2026,
+        "month1": 10,
+        "freelancerName": "Driss Ouaaziz",
+        "company": "DO Conseil SARL",
+        "missionName": "Refonte SI Achats",
+        "poNumber": "PO-2026-0042",
+        "managerName": "Claire Martin",
+        "currency": "EUR",
+        "signatureHash": "3f2a",
+        "validatedByName": null,
+        "rates": {
+          "dailyRateCents": 65000,
+          "overtimeHourlyRateCents": 9000,
+          "onCallRateCents": 15000
+        },
+        "totals": {
+          "workHalfDays": 41,
+          "absenceHalfDays": 1,
+          "overtimeHours": 3,
+          "onCall": 2,
+          "amountCents": 1389500
+        },
+        "days": [
+          {
+            "date": "2026-10-01",
+            "workHalfDays": 2,
+            "absenceHalfDays": 0,
+            "half": null,
+            "overtimeHours": 0,
+            "onCall": false,
+            "comment": "ignoré par l'empreinte",
+            "exceptionReason": null
+          },
+          {
+            "date": "2026-10-02",
+            "workHalfDays": 1,
+            "absenceHalfDays": 1,
+            "half": "AM",
+            "overtimeHours": 0,
+            "onCall": false,
+            "comment": "ignoré par l'empreinte",
+            "exceptionReason": null
+          },
+          {
+            "date": "2026-10-04",
+            "workHalfDays": 2,
+            "absenceHalfDays": 0,
+            "half": null,
+            "overtimeHours": 3,
+            "onCall": true,
+            "comment": "ignoré par l'empreinte",
+            "exceptionReason": "Mise en production"
+          }
+        ],
+        "validatedAt": null,
+        "signatureKey": "signatures/abc123.png"
+      },
+      "canonical": "{\"id\":\"cm3abcdefghijklmnop0001\",\"period\":[2026,10],\"freelancer\":\"Driss Ouaaziz\",\"company\":\"DO Conseil SARL\",\"mission\":\"Refonte SI Achats\",\"po\":\"PO-2026-0042\",\"currency\":\"EUR\",\"rates\":[65000,9000,15000],\"totals\":[41,1,3,2,1389500],\"days\":[[\"2026-10-01\",2,0,null,0,false,null],[\"2026-10-02\",1,1,\"AM\",0,false,null],[\"2026-10-04\",2,0,null,3,true,\"Mise en production\"]],\"signature\":[\"signatures/abc123.png\",\"3f2a\"],\"validated\":[null,null]}",
+      "contentHash": "3408dc4ed810834e59c64b3cb221021ab5873e675e80345e50b4709e257e78a7",
+      "code": "CRA-1026-0042-S1CKH91DZ6"
+    },
+    {
+      "name": "rejected-status-ignores-validation",
+      "doc": {
+        "id": "cm3abcdefghijklmnop0001",
+        "status": "REJECTED",
+        "year": 2026,
+        "month1": 10,
+        "freelancerName": "Driss Ouaaziz",
+        "company": "DO Conseil SARL",
+        "missionName": "Refonte SI Achats",
+        "poNumber": "PO-2026-0042",
+        "managerName": "Claire Martin",
+        "currency": "EUR",
+        "signatureHash": "3f2a",
+        "validatedByName": "X",
+        "rates": {
+          "dailyRateCents": 65000,
+          "overtimeHourlyRateCents": 9000,
+          "onCallRateCents": 15000
+        },
+        "totals": {
+          "workHalfDays": 41,
+          "absenceHalfDays": 1,
+          "overtimeHours": 3,
+          "onCall": 2,
+          "amountCents": 1389500
+        },
+        "days": [
+          {
+            "date": "2026-10-01",
+            "workHalfDays": 2,
+            "absenceHalfDays": 0,
+            "half": null,
+            "overtimeHours": 0,
+            "onCall": false,
+            "comment": "ignoré par l'empreinte",
+            "exceptionReason": null
+          },
+          {
+            "date": "2026-10-02",
+            "workHalfDays": 1,
+            "absenceHalfDays": 1,
+            "half": "AM",
+            "overtimeHours": 0,
+            "onCall": false,
+            "comment": "ignoré par l'empreinte",
+            "exceptionReason": null
+          },
+          {
+            "date": "2026-10-04",
+            "workHalfDays": 2,
+            "absenceHalfDays": 0,
+            "half": null,
+            "overtimeHours": 3,
+            "onCall": true,
+            "comment": "ignoré par l'empreinte",
+            "exceptionReason": "Mise en production"
+          }
+        ],
+        "validatedAt": "2026-11-03T08:15:00.123Z",
+        "signatureKey": "signatures/abc123.png"
+      },
+      "canonical": "{\"id\":\"cm3abcdefghijklmnop0001\",\"period\":[2026,10],\"freelancer\":\"Driss Ouaaziz\",\"company\":\"DO Conseil SARL\",\"mission\":\"Refonte SI Achats\",\"po\":\"PO-2026-0042\",\"currency\":\"EUR\",\"rates\":[65000,9000,15000],\"totals\":[41,1,3,2,1389500],\"days\":[[\"2026-10-01\",2,0,null,0,false,null],[\"2026-10-02\",1,1,\"AM\",0,false,null],[\"2026-10-04\",2,0,null,3,true,\"Mise en production\"]],\"signature\":[\"signatures/abc123.png\",\"3f2a\"],\"validated\":null}",
+      "contentHash": "aa50ea2df709d583ad3218054f946596e7cb154d628196cd89e50d39f4b79d4b",
+      "code": "CRA-1026-0042-9KTTFGQP0E"
+    },
+    {
+      "name": "no-company-no-signature",
+      "doc": {
+        "id": "cm3abcdefghijklmnop0001",
+        "status": "SUBMITTED",
+        "year": 2026,
+        "month1": 10,
+        "freelancerName": "Driss Ouaaziz",
+        "company": null,
+        "missionName": "Refonte SI Achats",
+        "poNumber": "PO-2026-0042",
+        "managerName": "Claire Martin",
+        "currency": "EUR",
+        "signatureHash": null,
+        "validatedByName": null,
+        "rates": {
+          "dailyRateCents": 65000,
+          "overtimeHourlyRateCents": 9000,
+          "onCallRateCents": 15000
+        },
+        "totals": {
+          "workHalfDays": 41,
+          "absenceHalfDays": 1,
+          "overtimeHours": 3,
+          "onCall": 2,
+          "amountCents": 1389500
+        },
+        "days": [],
+        "validatedAt": null,
+        "signatureKey": null
+      },
+      "canonical": "{\"id\":\"cm3abcdefghijklmnop0001\",\"period\":[2026,10],\"freelancer\":\"Driss Ouaaziz\",\"company\":null,\"mission\":\"Refonte SI Achats\",\"po\":\"PO-2026-0042\",\"currency\":\"EUR\",\"rates\":[65000,9000,15000],\"totals\":[41,1,3,2,1389500],\"days\":[],\"signature\":[null,null],\"validated\":null}",
+      "contentHash": "466f45df6274e4a557cc6d84d87cacde62cc7840da863d1030d884255cc7b9dc",
+      "code": "CRA-1026-0042-5A7SZPMF80"
+    },
+    {
+      "name": "unicode-and-escapes",
+      "doc": {
+        "id": "cm3abcdefghijklmnop0001",
+        "status": "SUBMITTED",
+        "year": 2026,
+        "month1": 10,
+        "freelancerName": "Zoé \"Zaza\" L'Hôte \\ ç é 😀     ",
+        "company": "Ctrl\u0001\u001f\b\f\n\r\t fin",
+        "missionName": "Lone \ud800 high, lone \udc00 low, pair 😀",
+        "poNumber": "ſK-éß/12",
+        "managerName": "Claire Martin",
+        "currency": "EUR",
+        "signatureHash": "3f2a",
+        "validatedByName": null,
+        "rates": {
+          "dailyRateCents": 65000,
+          "overtimeHourlyRateCents": 9000,
+          "onCallRateCents": 15000
+        },
+        "totals": {
+          "workHalfDays": 41,
+          "absenceHalfDays": 1,
+          "overtimeHours": 3,
+          "onCall": 2,
+          "amountCents": 1389500
+        },
+        "days": [
+          {
+            "date": "2026-10-05",
+            "workHalfDays": 0,
+            "absenceHalfDays": 2,
+            "half": null,
+            "overtimeHours": 0,
+            "onCall": false,
+            "comment": "ignoré par l'empreinte",
+            "exceptionReason": "Motif « férié » — Aïd\n2ᵉ jour"
+          }
+        ],
+        "validatedAt": null,
+        "signatureKey": "signatures/abc123.png"
+      },
+      "canonical": "{\"id\":\"cm3abcdefghijklmnop0001\",\"period\":[2026,10],\"freelancer\":\"Zoé \\\"Zaza\\\" L'Hôte \\\\ ç é 😀     \",\"company\":\"Ctrl\\u0001\\u001f\\b\\f\\n\\r\\t fin\",\"mission\":\"Lone \\ud800 high, lone \\udc00 low, pair 😀\",\"po\":\"ſK-éß/12\",\"currency\":\"EUR\",\"rates\":[65000,9000,15000],\"totals\":[41,1,3,2,1389500],\"days\":[[\"2026-10-05\",0,2,null,0,false,\"Motif « férié » — Aïd\\n2ᵉ jour\"]],\"signature\":[\"signatures/abc123.png\",\"3f2a\"],\"validated\":null}",
+      "contentHash": "93c5331e3e36d1c9ec14e3013777e756c2fe353b55f6f30152fdfdb38b8ca627",
+      "code": "CRA-1026-0K12-9CQ4XW8EHG"
+    },
+    {
+      "name": "short-po",
+      "doc": {
+        "id": "cm3abcdefghijklmnop0001",
+        "status": "SUBMITTED",
+        "year": 2030,
+        "month1": 1,
+        "freelancerName": "Driss Ouaaziz",
+        "company": "DO Conseil SARL",
+        "missionName": "Refonte SI Achats",
+        "poNumber": "7",
+        "managerName": "Claire Martin",
+        "currency": "EUR",
+        "signatureHash": "3f2a",
+        "validatedByName": null,
+        "rates": {
+          "dailyRateCents": 65000,
+          "overtimeHourlyRateCents": 9000,
+          "onCallRateCents": 15000
+        },
+        "totals": {
+          "workHalfDays": 41,
+          "absenceHalfDays": 1,
+          "overtimeHours": 3,
+          "onCall": 2,
+          "amountCents": 1389500
+        },
+        "days": [
+          {
+            "date": "2026-10-01",
+            "workHalfDays": 2,
+            "absenceHalfDays": 0,
+            "half": null,
+            "overtimeHours": 0,
+            "onCall": false,
+            "comment": "ignoré par l'empreinte",
+            "exceptionReason": null
+          },
+          {
+            "date": "2026-10-02",
+            "workHalfDays": 1,
+            "absenceHalfDays": 1,
+            "half": "AM",
+            "overtimeHours": 0,
+            "onCall": false,
+            "comment": "ignoré par l'empreinte",
+            "exceptionReason": null
+          },
+          {
+            "date": "2026-10-04",
+            "workHalfDays": 2,
+            "absenceHalfDays": 0,
+            "half": null,
+            "overtimeHours": 3,
+            "onCall": true,
+            "comment": "ignoré par l'empreinte",
+            "exceptionReason": "Mise en production"
+          }
+        ],
+        "validatedAt": null,
+        "signatureKey": "signatures/abc123.png"
+      },
+      "canonical": "{\"id\":\"cm3abcdefghijklmnop0001\",\"period\":[2030,1],\"freelancer\":\"Driss Ouaaziz\",\"company\":\"DO Conseil SARL\",\"mission\":\"Refonte SI Achats\",\"po\":\"7\",\"currency\":\"EUR\",\"rates\":[65000,9000,15000],\"totals\":[41,1,3,2,1389500],\"days\":[[\"2026-10-01\",2,0,null,0,false,null],[\"2026-10-02\",1,1,\"AM\",0,false,null],[\"2026-10-04\",2,0,null,3,true,\"Mise en production\"]],\"signature\":[\"signatures/abc123.png\",\"3f2a\"],\"validated\":null}",
+      "contentHash": "269ccb0854890efd83a79e2b1d6efaedfab677ed9befe3e813f8ff6b6b6cf39e",
+      "code": "CRA-0130-0007-MFX8EN3XRH"
+    },
+    {
+      "name": "empty-po",
+      "doc": {
+        "id": "cm3abcdefghijklmnop0001",
+        "status": "SUBMITTED",
+        "year": 2099,
+        "month1": 12,
+        "freelancerName": "Driss Ouaaziz",
+        "company": "DO Conseil SARL",
+        "missionName": "Refonte SI Achats",
+        "poNumber": "--/--",
+        "managerName": "Claire Martin",
+        "currency": "EUR",
+        "signatureHash": "3f2a",
+        "validatedByName": null,
+        "rates": {
+          "dailyRateCents": 65000,
+          "overtimeHourlyRateCents": 9000,
+          "onCallRateCents": 15000
+        },
+        "totals": {
+          "workHalfDays": 41,
+          "absenceHalfDays": 1,
+          "overtimeHours": 3,
+          "onCall": 2,
+          "amountCents": 1389500
+        },
+        "days": [
+          {
+            "date": "2026-10-01",
+            "workHalfDays": 2,
+            "absenceHalfDays": 0,
+            "half": null,
+            "overtimeHours": 0,
+            "onCall": false,
+            "comment": "ignoré par l'empreinte",
+            "exceptionReason": null
+          },
+          {
+            "date": "2026-10-02",
+            "workHalfDays": 1,
+            "absenceHalfDays": 1,
+            "half": "AM",
+            "overtimeHours": 0,
+            "onCall": false,
+            "comment": "ignoré par l'empreinte",
+            "exceptionReason": null
+          },
+          {
+            "date": "2026-10-04",
+            "workHalfDays": 2,
+            "absenceHalfDays": 0,
+            "half": null,
+            "overtimeHours": 3,
+            "onCall": true,
+            "comment": "ignoré par l'empreinte",
+            "exceptionReason": "Mise en production"
+          }
+        ],
+        "validatedAt": null,
+        "signatureKey": "signatures/abc123.png"
+      },
+      "canonical": "{\"id\":\"cm3abcdefghijklmnop0001\",\"period\":[2099,12],\"freelancer\":\"Driss Ouaaziz\",\"company\":\"DO Conseil SARL\",\"mission\":\"Refonte SI Achats\",\"po\":\"--/--\",\"currency\":\"EUR\",\"rates\":[65000,9000,15000],\"totals\":[41,1,3,2,1389500],\"days\":[[\"2026-10-01\",2,0,null,0,false,null],[\"2026-10-02\",1,1,\"AM\",0,false,null],[\"2026-10-04\",2,0,null,3,true,\"Mise en production\"]],\"signature\":[\"signatures/abc123.png\",\"3f2a\"],\"validated\":null}",
+      "contentHash": "e1a778874485232d610142733fc8ea897dcebc934a8bea5b3e5d52efd1d48c58",
+      "code": "CRA-1299-0000-R6DG6AFVZH"
+    },
+    {
+      "name": "long-po",
+      "doc": {
+        "id": "cm3abcdefghijklmnop0001",
+        "status": "SUBMITTED",
+        "year": 2026,
+        "month1": 10,
+        "freelancerName": "Driss Ouaaziz",
+        "company": "DO Conseil SARL",
+        "missionName": "Refonte SI Achats",
+        "poNumber": "abc-123-xyz-9876543",
+        "managerName": "Claire Martin",
+        "currency": "EUR",
+        "signatureHash": "3f2a",
+        "validatedByName": null,
+        "rates": {
+          "dailyRateCents": 65000,
+          "overtimeHourlyRateCents": 9000,
+          "onCallRateCents": 15000
+        },
+        "totals": {
+          "workHalfDays": 41,
+          "absenceHalfDays": 1,
+          "overtimeHours": 3,
+          "onCall": 2,
+          "amountCents": 1389500
+        },
+        "days": [
+          {
+            "date": "2026-10-01",
+            "workHalfDays": 2,
+            "absenceHalfDays": 0,
+            "half": null,
+            "overtimeHours": 0,
+            "onCall": false,
+            "comment": "ignoré par l'empreinte",
+            "exceptionReason": null
+          },
+          {
+            "date": "2026-10-02",
+            "workHalfDays": 1,
+            "absenceHalfDays": 1,
+            "half": "AM",
+            "overtimeHours": 0,
+            "onCall": false,
+            "comment": "ignoré par l'empreinte",
+            "exceptionReason": null
+          },
+          {
+            "date": "2026-10-04",
+            "workHalfDays": 2,
+            "absenceHalfDays": 0,
+            "half": null,
+            "overtimeHours": 3,
+            "onCall": true,
+            "comment": "ignoré par l'empreinte",
+            "exceptionReason": "Mise en production"
+          }
+        ],
+        "validatedAt": null,
+        "signatureKey": "signatures/abc123.png"
+      },
+      "canonical": "{\"id\":\"cm3abcdefghijklmnop0001\",\"period\":[2026,10],\"freelancer\":\"Driss Ouaaziz\",\"company\":\"DO Conseil SARL\",\"mission\":\"Refonte SI Achats\",\"po\":\"abc-123-xyz-9876543\",\"currency\":\"EUR\",\"rates\":[65000,9000,15000],\"totals\":[41,1,3,2,1389500],\"days\":[[\"2026-10-01\",2,0,null,0,false,null],[\"2026-10-02\",1,1,\"AM\",0,false,null],[\"2026-10-04\",2,0,null,3,true,\"Mise en production\"]],\"signature\":[\"signatures/abc123.png\",\"3f2a\"],\"validated\":null}",
+      "contentHash": "b513f1cdad0ffeafddc3868204411fddb229bb12248dd6d5c2fc9778534220b8",
+      "code": "CRA-1026-6543-NDHT6S3SKZ"
+    },
+    {
+      "name": "big-amount",
+      "doc": {
+        "id": "cm3abcdefghijklmnop0001",
+        "status": "SUBMITTED",
+        "year": 2026,
+        "month1": 10,
+        "freelancerName": "Driss Ouaaziz",
+        "company": "DO Conseil SARL",
+        "missionName": "Refonte SI Achats",
+        "poNumber": "PO-2026-0042",
+        "managerName": "Claire Martin",
+        "currency": "EUR",
+        "signatureHash": "3f2a",
+        "validatedByName": null,
+        "rates": {
+          "dailyRateCents": 65000,
+          "overtimeHourlyRateCents": 9000,
+          "onCallRateCents": 15000
+        },
+        "totals": {
+          "workHalfDays": 41,
+          "absenceHalfDays": 1,
+          "overtimeHours": 3,
+          "onCall": 2,
+          "amountCents": 2147483647
+        },
+        "days": [
+          {
+            "date": "2026-10-01",
+            "workHalfDays": 2,
+            "absenceHalfDays": 0,
+            "half": null,
+            "overtimeHours": 0,
+            "onCall": false,
+            "comment": "ignoré par l'empreinte",
+            "exceptionReason": null
+          },
+          {
+            "date": "2026-10-02",
+            "workHalfDays": 1,
+            "absenceHalfDays": 1,
+            "half": "AM",
+            "overtimeHours": 0,
+            "onCall": false,
+            "comment": "ignoré par l'empreinte",
+            "exceptionReason": null
+          },
+          {
+            "date": "2026-10-04",
+            "workHalfDays": 2,
+            "absenceHalfDays": 0,
+            "half": null,
+            "overtimeHours": 3,
+            "onCall": true,
+            "comment": "ignoré par l'empreinte",
+            "exceptionReason": "Mise en production"
+          }
+        ],
+        "validatedAt": null,
+        "signatureKey": "signatures/abc123.png"
+      },
+      "canonical": "{\"id\":\"cm3abcdefghijklmnop0001\",\"period\":[2026,10],\"freelancer\":\"Driss Ouaaziz\",\"company\":\"DO Conseil SARL\",\"mission\":\"Refonte SI Achats\",\"po\":\"PO-2026-0042\",\"currency\":\"EUR\",\"rates\":[65000,9000,15000],\"totals\":[41,1,3,2,2147483647],\"days\":[[\"2026-10-01\",2,0,null,0,false,null],[\"2026-10-02\",1,1,\"AM\",0,false,null],[\"2026-10-04\",2,0,null,3,true,\"Mise en production\"]],\"signature\":[\"signatures/abc123.png\",\"3f2a\"],\"validated\":null}",
+      "contentHash": "845454364c42465f6c703873635b543e214a2d1e29dd4820b1e87107f031e7fa",
+      "code": "CRA-1026-0042-E3BX6G9A34"
+    }
+  ]
+}

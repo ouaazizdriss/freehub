@@ -112,3 +112,27 @@ describe("SEC-02 : rôle de connexion sans privilège en production", () => {
     expect(console.warn).toHaveBeenCalled();
   });
 });
+
+describe("ADR-0030 : module identity sur Spring, portée de l'API obligatoire", () => {
+  beforeEach(() => {
+    for (const [k, v] of Object.entries(VALID)) vi.stubEnv(k, v);
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("BACKEND_IDENTITY=spring sans portée lisible : démarrage refusé", () => {
+    vi.stubEnv("BACKEND_IDENTITY", "spring");
+    for (const scope of ["", "access_as_user", "api://freelance-hub"]) {
+      vi.stubEnv("BACKEND_API_SCOPE", scope);
+      expect(() => register()).toThrow(/BACKEND_API_SCOPE/);
+    }
+  });
+
+  it("BACKEND_IDENTITY=spring avec la portée : démarrage autorisé ; module local : portée facultative", () => {
+    vi.stubEnv("BACKEND_IDENTITY", "spring");
+    vi.stubEnv("BACKEND_API_SCOPE", "api://freelance-hub/access_as_user");
+    expect(() => register()).not.toThrow();
+    vi.stubEnv("BACKEND_IDENTITY", "");
+    vi.stubEnv("BACKEND_API_SCOPE", "");
+    expect(() => register()).not.toThrow();
+  });
+});
